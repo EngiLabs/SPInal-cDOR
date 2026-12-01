@@ -2,6 +2,7 @@
 #define GAIT_CONTROLLER_H
 
 #include "config.h"
+#include "motion_types.h"
 #include "servo_driver.h"
 #include <stdint.h>
 
@@ -10,23 +11,82 @@ namespace GaitController {
     public:
         explicit GaitController(ServoDriver::Driver &driver);
 
+        void setGaitParams(uint8_t type, uint16_t newCycleMs, float liftMm, float shiftMm);
         void setType(uint8_t type);
-        void setDirection(int8_t direction, uint8_t speed);
 
-        void stop();
+        void setTwist(float vxMms, float vzMms, float omegaRadS);
+        void setGotoDelta(float dxMm, float dzMm, float dpsiRad, float maxVMms);
+        void setBodyPose(const BodyPose &pose);
+        void setLegVectors(uint8_t legMask, DirectLegMode mode, const FootPosition vecs[Servos::LEGS]);
+
+        void stop(bool immediate = false);
+        void resetToHome();
         void tick();
 
+        void popOdometryDelta(OdometryDelta &out);
+        void resetOdometry();
+
         bool isActive() const;
+        uint8_t getStatusFlags() const;
+
     private:
+        void stepVelocityRamp(float dt);
+        void updateGotoController();
+        void executePhiDominantStep(float dt);
+        void executeDirectLegs(float dt);
+        void applyBodyPoseStatic() const;
+
         ServoDriver::Driver &servoDriver;
 
-        int8_t currentDirection = 0;
-        uint8_t currentSpeed = 0;
-        bool active = false;
-        uint32_t tickCounter = 0;
-
-        float swingRatio = 0.5f;
+        MotionMode mode = MotionMode::IDLE;
+        uint8_t gaitType = Gait::WALK;
+        uint16_t cycleMs = Gait::DEFAULT_CYCLE_MS;
+        float liftHeightMm = Gait::LIFT_HEIGHT;
+        float comShiftMm = Gait::DEFAULT_COM_SHIFT_MM;
+        float swingRatio = 0.25f;
         float legPhaseOffsets[Servos::LEGS] = {0.25f, 0.75f, 0.0f, 0.5f};
+
+        float phase = 0.0f;
+        bool workspaceClamped = false;
+
+        BodyTwist targetTwist{
+            .vx    = 0.0f,
+            .vz    = 0.0f,
+            .omega = 0.0f
+        };
+        BodyTwist currentTwist{
+            .vx    = 0.0f,
+            .vz    = 0.0f,
+            .omega = 0.0f
+        };
+        BodyPose bodyPose{
+            .dx    = 0.0f,
+            .dy    = 0.0f,
+            .dz    = 0.0f,
+            .roll  = 0.0f,
+            .pitch = 0.0f,
+            .yaw   = 0.0f
+        };
+
+        // local GOTO_DELTA remaining error
+        float remDxMm = 0.0f;
+        float remDzMm = 0.0f;
+        float remDpsiRad = 0.0f;
+        float gotoMaxVMms = 80.0f;
+
+        LegSteerState steerState[Servos::LEGS]{};
+
+        // hybrid direct-leg state
+        uint8_t directLegMask = 0;
+        DirectLegMode directMode = DirectLegMode::POS_OFFSET;
+        FootPosition directVectors[Servos::LEGS]{};
+
+        // accumulated step odometry since last telemetry read
+        OdometryDelta odomAccum{
+            .dx   = 0.0f,
+            .dz   = 0.0f,
+            .dpsi = 0.0f
+        };
     };
 }
 
