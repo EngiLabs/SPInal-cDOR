@@ -181,10 +181,38 @@ namespace Chassis {
     constexpr float DEG2RAD = Kinematics::K_PI / 180.0f;
 
     constexpr LegPlacement LEGS[Servos::LEGS] = {
-        {  HIP_OFFSET_X,  HIP_OFFSET_Z, true,  true,  -85.0f * DEG2RAD, 85.0f * DEG2RAD }, // RF
-        { -HIP_OFFSET_X,  HIP_OFFSET_Z, false, true,  -85.0f * DEG2RAD, 85.0f * DEG2RAD }, // LF
-        {  HIP_OFFSET_X, -HIP_OFFSET_Z, true,  false, -85.0f * DEG2RAD, 85.0f * DEG2RAD }, // RB
-        { -HIP_OFFSET_X, -HIP_OFFSET_Z, false, false, -85.0f * DEG2RAD, 85.0f * DEG2RAD }  // LB
+        {
+            .hipX      = HIP_OFFSET_X,
+            .hipZ      = HIP_OFFSET_Z,
+            .isRight   = true,
+            .isFront   = true,
+            .phiMinRad = -85.0f * DEG2RAD,
+            .phiMaxRad = 85.0f * DEG2RAD
+        }, // RF
+        {
+            .hipX = -HIP_OFFSET_X,
+            .hipZ = HIP_OFFSET_Z,
+            .isRight = false,
+            .isFront = true,
+            .phiMinRad = -85.0f * DEG2RAD,
+            .phiMaxRad = 85.0f * DEG2RAD
+        }, // LF
+        {
+            .hipX = HIP_OFFSET_X,
+            .hipZ = -HIP_OFFSET_Z,
+            .isRight = true,
+            .isFront = false,
+            .phiMinRad = -85.0f * DEG2RAD,
+            .phiMaxRad = 85.0f * DEG2RAD
+        }, // RB
+        {
+            .hipX = -HIP_OFFSET_X,
+            .hipZ = -HIP_OFFSET_Z,
+            .isRight = false,
+            .isFront = false,
+            .phiMinRad = -85.0f * DEG2RAD,
+            .phiMaxRad = 85.0f * DEG2RAD
+        }  // LB
     };
 }
 
