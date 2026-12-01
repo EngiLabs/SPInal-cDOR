@@ -190,26 +190,26 @@ namespace Chassis {
             .phiMaxRad = 85.0f * DEG2RAD
         }, // RF
         {
-            .hipX = -HIP_OFFSET_X,
-            .hipZ = HIP_OFFSET_Z,
-            .isRight = false,
-            .isFront = true,
+            .hipX      = -HIP_OFFSET_X,
+            .hipZ      = HIP_OFFSET_Z,
+            .isRight   = false,
+            .isFront   = true,
             .phiMinRad = -85.0f * DEG2RAD,
             .phiMaxRad = 85.0f * DEG2RAD
         }, // LF
         {
-            .hipX = HIP_OFFSET_X,
-            .hipZ = -HIP_OFFSET_Z,
-            .isRight = true,
-            .isFront = false,
+            .hipX      = HIP_OFFSET_X,
+            .hipZ      = -HIP_OFFSET_Z,
+            .isRight   = true,
+            .isFront   = false,
             .phiMinRad = -85.0f * DEG2RAD,
             .phiMaxRad = 85.0f * DEG2RAD
         }, // RB
         {
-            .hipX = -HIP_OFFSET_X,
-            .hipZ = -HIP_OFFSET_Z,
-            .isRight = false,
-            .isFront = false,
+            .hipX      = -HIP_OFFSET_X,
+            .hipZ      = -HIP_OFFSET_Z,
+            .isRight   = false,
+            .isFront   = false,
             .phiMinRad = -85.0f * DEG2RAD,
             .phiMaxRad = 85.0f * DEG2RAD
         }  // LB
