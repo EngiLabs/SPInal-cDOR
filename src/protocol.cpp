@@ -1,6 +1,7 @@
 #include "protocol.h"
 #include "config.h"
 #include <Arduino.h>
+#include <string.h>
 
 namespace {
     enum class RxState : uint8_t {
@@ -13,8 +14,8 @@ namespace {
     };
 }
 
-static auto    rxState = RxState::WAIT_HEADER_0;
 static uint8_t rxBuffer[Protocol::MAX_PAYLOAD];
+static auto    rxState   = RxState::WAIT_HEADER_0;
 static uint8_t rxLength  = 0,
                rxCommand = 0,
                rxIndex   = 0;
@@ -47,18 +48,22 @@ bool protocolReceive(Frame &frame) {
                 break;
 
             case RxState::WAIT_HEADER_1:
-                rxState = byte == Protocol::HEADER_1 ? RxState::WAIT_LENGTH : RxState::WAIT_HEADER_0;
+                rxState = (byte == Protocol::HEADER_1) ? RxState::WAIT_LENGTH : RxState::WAIT_HEADER_0;
                 break;
 
             case RxState::WAIT_LENGTH:
-                rxLength = byte;
-                rxState = RxState::WAIT_COMMAND;
+                if (byte == 0 || byte > Protocol::MAX_PAYLOAD + 1)
+                    rxState = RxState::WAIT_HEADER_0;
+                else {
+                    rxLength = byte;
+                    rxState  = RxState::WAIT_COMMAND;
+                }
                 break;
 
             case RxState::WAIT_COMMAND:
                 rxCommand = byte;
-                rxIndex = 0;
-                rxState = rxLength > 1 ? RxState::WAIT_PAYLOAD : RxState::WAIT_CRC;
+                rxIndex   = 0;
+                rxState   = rxLength > 1 ? RxState::WAIT_PAYLOAD : RxState::WAIT_CRC;
                 break;
 
             case RxState::WAIT_PAYLOAD:
@@ -73,14 +78,13 @@ bool protocolReceive(Frame &frame) {
                 memcpy(checkBuf + 2, rxBuffer, rxIndex);
                 const uint8_t expected = crc8(checkBuf, rxIndex + 2);
 
+                rxState = RxState::WAIT_HEADER_0;
                 if (byte == expected) {
                     frame.commandID = rxCommand;
-                    frame.length = rxIndex;
+                    frame.length    = rxIndex;
                     memcpy(frame.payload, rxBuffer, rxIndex);
-                    rxState = RxState::WAIT_HEADER_0;
                     return true;
                 }
-                rxState = RxState::WAIT_HEADER_0;
                 break;
             }
         }
@@ -95,11 +99,13 @@ void protocolSend(const uint8_t commandID, const uint8_t *payload, const uint8_t
     Serial.write(Protocol::HEADER_1);
     Serial.write(totalLength);
     Serial.write(commandID);
-    Serial.write(payload, length);
+    if (length > 0 && payload != nullptr)
+        Serial.write(payload, length);
 
     uint8_t checkBuf[Protocol::MAX_PAYLOAD + 2];
     checkBuf[0] = totalLength;
     checkBuf[1] = commandID;
-    memcpy(checkBuf + 2, payload, length);
+    if (length > 0 && payload != nullptr)
+        memcpy(checkBuf + 2, payload, length);
     Serial.write(crc8(checkBuf, length + 2));
 }
