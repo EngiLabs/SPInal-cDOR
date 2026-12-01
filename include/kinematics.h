@@ -21,9 +21,14 @@ enum class IkStatus : uint8_t {
 
 const char* ikStatusText(IkStatus st);
 
+
 bool forwardKinematics(const LegAngles &angles, FootPosition &pos);
 IkStatus inverseKinematics(const FootPosition &pos, LegAngles &angles);
-IkStatus solvePlanar(float R, float y, float &alpha, float &beta);
+IkStatus solvePlanar(float R_alpha, float y, float &alpha, float &beta);
 void kinematicsGetHomePosition(FootPosition &pos);
+
+void kinematicsGetNeutralFootBody(uint8_t legIndex, float phi0, float &outBx, float &outBz);
+void bodyOffsetToLegPosition(uint8_t legIndex, const FootPosition &bodyFoot, FootPosition &legPos);
+void solveLegSteerAndSweep(uint8_t legIndex, float wx, float wz, float currPhi0, float stanceTimeS, float &outTargetPhi0, float &outSignedDeltaPhi);
 
 #endif
