@@ -3,39 +3,68 @@
 #include <math.h>
 
 
-static int to_servo_angle(const float rad, const int zero, const int direction) {
-    return zero + direction * static_cast<int>(lround(rad * 180.0f / Kinematics::PI));
+static float to_servo_deg_float(const float rad, const int zero, const int direction) {
+    return static_cast<float>(zero) + static_cast<float>(direction) * (rad * 180.0f / Kinematics::K_PI);
 }
 
-static bool in_range(const int val, const int lo, const int hi) {
-    return val >= lo && val <= hi;
+static bool deg_in_range(const float deg, const int lo, const int hi) {
+    return deg >= static_cast<float>(lo) - 0.5f && deg <= static_cast<float>(hi) + 0.5f;
 }
 
+static int16_t deg_to_pulse_us(float deg, const int lo, const int hi) {
+    if (deg < static_cast<float>(lo)) deg = static_cast<float>(lo);
+    if (deg > static_cast<float>(hi)) deg = static_cast<float>(hi);
+    constexpr auto spanUs = static_cast<float>(Servos::DEFAULT_MAX_PULSE_US - Servos::DEFAULT_MIN_PULSE_US);
+    const float us = static_cast<float>(Servos::DEFAULT_MIN_PULSE_US) + (deg / 180.0f) * spanUs;
+    return static_cast<int16_t>(lroundf(us));
+}
+
+
+void ServoDriver::LegServos::invalidateCache() {
+    lastPhiUs   = -1;
+    lastAlphaUs = -1;
+    lastBetaUs  = -1;
+}
 
 bool ServoDriver::LegServos::writeAngles(const float phiRad, const float alphaRad, const float betaRad) {
-    const int phiAngle   = to_servo_angle(phiRad,   calibPhi.zero,   calibPhi.dir);
-    const int alphaAngle = to_servo_angle(alphaRad, calibAlpha.zero, calibAlpha.dir);
-    const int betaAngle  = to_servo_angle(betaRad,  calibBeta.zero,  calibBeta.dir);
+    const float phiDeg   = to_servo_deg_float(phiRad,   calibPhi.zero,   calibPhi.dir);
+    const float alphaDeg = to_servo_deg_float(alphaRad, calibAlpha.zero, calibAlpha.dir);
+    const float betaDeg  = to_servo_deg_float(betaRad,  calibBeta.zero,  calibBeta.dir);
 
-    if (!in_range(phiAngle,   calibPhi.minAngle,   calibPhi.maxAngle) ||
-        !in_range(alphaAngle, calibAlpha.minAngle, calibAlpha.maxAngle) ||
-        !in_range(betaAngle,  calibBeta.minAngle,  calibBeta.maxAngle)) {
+    if (!deg_in_range(phiDeg,   calibPhi.minAngle,   calibPhi.maxAngle)   ||
+        !deg_in_range(alphaDeg, calibAlpha.minAngle, calibAlpha.maxAngle) ||
+        !deg_in_range(betaDeg,  calibBeta.minAngle,  calibBeta.maxAngle)) {
         return false;
     }
 
-    phi.write(phiAngle);
-    alpha.write(alphaAngle);
-    beta.write(betaAngle);
+    const int16_t phiUs   = deg_to_pulse_us(phiDeg,   calibPhi.minAngle,   calibPhi.maxAngle);
+    const int16_t alphaUs = deg_to_pulse_us(alphaDeg, calibAlpha.minAngle, calibAlpha.maxAngle);
+    const int16_t betaUs  = deg_to_pulse_us(betaDeg,  calibBeta.minAngle,  calibBeta.maxAngle);
+
+    if (phiUs != lastPhiUs) {
+        phi.writeMicroseconds(phiUs);
+        lastPhiUs = phiUs;
+    }
+    if (alphaUs != lastAlphaUs) {
+        alpha.writeMicroseconds(alphaUs);
+        lastAlphaUs = alphaUs;
+    }
+    if (betaUs != lastBetaUs) {
+        beta.writeMicroseconds(betaUs);
+        lastBetaUs = betaUs;
+    }
     return true;
 }
 
 void ServoDriver::LegServos::relax() {
+    invalidateCache();
     phi.relax();
     alpha.relax();
     beta.relax();
 }
 
 void ServoDriver::LegServos::wake() {
+    invalidateCache();
     phi.wake();
     alpha.wake();
     beta.wake();
@@ -66,13 +95,13 @@ ServoDriver::Driver::Driver()
     RB_alpha.attach(Pin::SERVO_RB_ALPHA);
     LB_alpha.attach(Pin::SERVO_LB_ALPHA);
 
-    RF_phi.attach( Pin::SERVO_RF_PHI);
+    RF_phi.attach(Pin::SERVO_RF_PHI);
     RF_beta.attach(Pin::SERVO_RF_BETA);
-    LF_phi.attach( Pin::SERVO_LF_PHI);
+    LF_phi.attach(Pin::SERVO_LF_PHI);
     LF_beta.attach(Pin::SERVO_LF_BETA);
-    RB_phi.attach( Pin::SERVO_RB_PHI);
+    RB_phi.attach(Pin::SERVO_RB_PHI);
     RB_beta.attach(Pin::SERVO_RB_BETA);
-    LB_phi.attach( Pin::SERVO_LB_PHI);
+    LB_phi.attach(Pin::SERVO_LB_PHI);
     LB_beta.attach(Pin::SERVO_LB_BETA);
 }
 
@@ -93,30 +122,34 @@ bool ServoDriver::Driver::setLegAngles(const uint8_t legIndex, const LegAngles &
 }
 
 bool ServoDriver::Driver::setLegPosition(const uint8_t legIndex, const float x, const float y, const float z) {
-    const FootPosition pos = { .x = x, .y = y, .z = z };
+    const FootPosition pos = {
+        .x = x,
+        .y = y,
+        .z = z
+    };
     LegAngles angles{};
     if (inverseKinematics(pos, angles) != IkStatus::OK) return false;
     return setLegAngles(legIndex, angles);
 }
 
-bool ServoDriver::Driver::setLegPlanar(const uint8_t legIndex, const float R, const float y) {
+bool ServoDriver::Driver::setLegPlanar(const uint8_t legIndex, const float R_total, const float y) {
     float alpha, beta;
-    if (solvePlanar(R, y, alpha, beta) != IkStatus::OK) return false;
+    if (solvePlanar(R_total - Kinematics::L0, y, alpha, beta) != IkStatus::OK) return false;
     return setLegAngles(legIndex, {
-        .phi = 0.0f,
+        .phi   = 0.0f,
         .alpha = alpha,
-        .beta = beta
+        .beta  = beta
     });
 }
 
-void ServoDriver::Driver::setAllAngles(const float angles[12]) {
-    // RF = 0, LF = 1, RB = 2, LB = 3; phi = 0, alpha = 1, beta = 2
-    for (uint8_t leg = 0; leg < Servos::LEGS; leg++)
+void ServoDriver::Driver::setAllAngles(const float anglesDeg[Servos::COUNT]) {
+    for (uint8_t leg = 0; leg < Servos::LEGS; leg++) {
         setLegAngles(leg, {
-            .phi   = angles[leg * 3 + 0] * Kinematics::PI / 180.0f,
-            .alpha = angles[leg * 3 + 1] * Kinematics::PI / 180.0f,
-            .beta  = angles[leg * 3 + 2] * Kinematics::PI / 180.0f
+            .phi   = anglesDeg[leg * 3 + 0] * Kinematics::K_PI / 180.0f,
+            .alpha = anglesDeg[leg * 3 + 1] * Kinematics::K_PI / 180.0f,
+            .beta  = anglesDeg[leg * 3 + 2] * Kinematics::K_PI / 180.0f
         });
+    }
 }
 
 void ServoDriver::Driver::relax(const uint8_t legIndex) {

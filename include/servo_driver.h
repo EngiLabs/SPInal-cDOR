@@ -15,7 +15,12 @@ namespace ServoDriver {
                             calibAlpha{},
                             calibBeta{};
 
+        int16_t lastPhiUs   = -1;
+        int16_t lastAlphaUs = -1;
+        int16_t lastBetaUs  = -1;
+
         bool writeAngles(float phiRad, float alphaRad, float betaRad);
+        void invalidateCache();
         void relax();
         void wake();
     };
@@ -26,9 +31,9 @@ namespace ServoDriver {
 
         bool setLegAngles(uint8_t legIndex, const LegAngles &angles);
         bool setLegPosition(uint8_t legIndex, float x, float y, float z);
-        bool setLegPlanar(uint8_t legIndex, float R, float y);
+        bool setLegPlanar(uint8_t legIndex, float R_total, float y);
 
-        void setAllAngles(const float angles[12]);
+        void setAllAngles(const float anglesDeg[Servos::COUNT]);
 
         void relax(uint8_t legIndex);
         void relaxAll();
