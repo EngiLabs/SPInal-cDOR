@@ -50,8 +50,8 @@ namespace Kinematics {
                     Y_MAX         =  -35.0f,       // mm
                     EPS           =  1e-4f;
 
-    constexpr float HOME_R = 110.0f;  // mь
-    constexpr float HOME_Y = -85.0f;  // mm
+    constexpr float HOME_R = 70.0f;  // mm
+    constexpr float HOME_Y = -80.0f;  // mm
 }
 
 namespace Servos {
@@ -248,8 +248,8 @@ namespace Gait {
         CREEP = 2
     };
 
-    constexpr uint16_t DEFAULT_CYCLE_MS     = 1000;   // ms
-    constexpr float    LIFT_HEIGHT          = 25.0f,  // mm
+    constexpr uint16_t DEFAULT_CYCLE_MS     = 2000;   // ms
+    constexpr float    LIFT_HEIGHT          = 45.0f,  // mm
                        DEFAULT_COM_SHIFT_MM = 8.0f,   // mm
                        MAX_VX_MMS           = 120.0f, // mm/s
                        MAX_VZ_MMS           = 120.0f, // mm/s
