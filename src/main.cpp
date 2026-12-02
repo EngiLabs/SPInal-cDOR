@@ -200,7 +200,7 @@ void setup1() {
     constexpr int ALPHA_RAW_ZERO = 96;
     // BETA:    [0..+135] inside [18..168] ->
     //   dir = +1 uses 25 deg (25..160), dir = -1 uses 160 deg (160..25)
-    constexpr int RF_RB_BETA_RAW_ZERO = 25;
+    constexpr int RF_RB_BETA_RAW_ZERO = 160;
     constexpr int LF_LB_BETA_RAW_ZERO = 160;
     servoDriver.RF_phi.write(PHI_RAW_ZERO);
     servoDriver.LF_phi.write(PHI_RAW_ZERO);

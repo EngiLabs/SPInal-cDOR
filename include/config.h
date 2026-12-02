@@ -5,8 +5,6 @@
 #include <stdint.h>
 
 
-#define ENABLE_IMU 0
-
 namespace Pin {
     constexpr uint8_t IR_LF = A0,
                       IR_RF = A1,
@@ -98,8 +96,8 @@ namespace Servos {
                               .maxAngle = ALPHA_SERVO_MAX
                           },
                           CALIB_RB_BETA  = {
-                              .zero     = 25,
-                              .dir      = 1,
+                              .zero     = 160,
+                              .dir      = -1,
                               .minAngle = BETA_SERVO_MIN,
                               .maxAngle = BETA_SERVO_MAX
                           },
@@ -152,8 +150,8 @@ namespace Servos {
                               .maxAngle = ALPHA_SERVO_MAX
                           },
                           CALIB_RF_BETA  = {
-                              .zero     = 25,
-                              .dir      = 1,
+                              .zero     = 160,
+                              .dir      = -1,
                               .minAngle = BETA_SERVO_MIN,
                               .maxAngle = BETA_SERVO_MAX
                           },
