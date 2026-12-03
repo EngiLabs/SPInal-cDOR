@@ -89,20 +89,23 @@ ServoDriver::Driver::Driver()
     LB.calibAlpha = Servos::CALIB_LB_ALPHA;
     LB.calibBeta  = Servos::CALIB_LB_BETA;
     LB.calibPhi   = Servos::CALIB_LB_PHI;
+}
 
-    RF_alpha.attach(Pin::SERVO_RF_ALPHA);
-    LF_alpha.attach(Pin::SERVO_LF_ALPHA);
-    RB_alpha.attach(Pin::SERVO_RB_ALPHA);
-    LB_alpha.attach(Pin::SERVO_LB_ALPHA);
+void ServoDriver::Driver::begin() const {
+    RF_alpha.attach(Pin::SERVO_RF_ALPHA, Servos::DEFAULT_MIN_PULSE_US, Servos::DEFAULT_MAX_PULSE_US);
+    LF_alpha.attach(Pin::SERVO_LF_ALPHA, Servos::DEFAULT_MIN_PULSE_US, Servos::DEFAULT_MAX_PULSE_US);
+    RB_alpha.attach(Pin::SERVO_RB_ALPHA, Servos::DEFAULT_MIN_PULSE_US, Servos::DEFAULT_MAX_PULSE_US);
+    LB_alpha.attach(Pin::SERVO_LB_ALPHA, Servos::DEFAULT_MIN_PULSE_US, Servos::DEFAULT_MAX_PULSE_US);
 
-    RF_phi.attach(Pin::SERVO_RF_PHI);
-    RF_beta.attach(Pin::SERVO_RF_BETA);
-    LF_phi.attach(Pin::SERVO_LF_PHI);
-    LF_beta.attach(Pin::SERVO_LF_BETA);
-    RB_phi.attach(Pin::SERVO_RB_PHI);
-    RB_beta.attach(Pin::SERVO_RB_BETA);
-    LB_phi.attach(Pin::SERVO_LB_PHI);
-    LB_beta.attach(Pin::SERVO_LB_BETA);
+    RF_phi.attach(Pin::SERVO_RF_PHI, Servos::DEFAULT_MIN_PULSE_US, Servos::DEFAULT_MAX_PULSE_US);
+    LF_phi.attach(Pin::SERVO_LF_PHI, Servos::DEFAULT_MIN_PULSE_US, Servos::DEFAULT_MAX_PULSE_US);
+    RB_phi.attach(Pin::SERVO_RB_PHI, Servos::DEFAULT_MIN_PULSE_US, Servos::DEFAULT_MAX_PULSE_US);
+    LB_phi.attach(Pin::SERVO_LB_PHI, Servos::DEFAULT_MIN_PULSE_US, Servos::DEFAULT_MAX_PULSE_US);
+
+    RF_beta.attach(Pin::SERVO_RF_BETA, Servos::DEFAULT_MIN_PULSE_US, Servos::DEFAULT_MAX_PULSE_US);
+    LF_beta.attach(Pin::SERVO_LF_BETA, Servos::DEFAULT_MIN_PULSE_US, Servos::DEFAULT_MAX_PULSE_US);
+    RB_beta.attach(Pin::SERVO_RB_BETA, Servos::DEFAULT_MIN_PULSE_US, Servos::DEFAULT_MAX_PULSE_US);
+    LB_beta.attach(Pin::SERVO_LB_BETA, Servos::DEFAULT_MIN_PULSE_US, Servos::DEFAULT_MAX_PULSE_US);
 }
 
 ServoDriver::LegServos* ServoDriver::Driver::getLeg(const uint8_t legIndex) {

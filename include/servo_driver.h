@@ -28,6 +28,7 @@ namespace ServoDriver {
     class Driver {
     public:
         Driver();
+        void begin() const;
 
         bool setLegAngles(uint8_t legIndex, const LegAngles &angles);
         bool setLegPosition(uint8_t legIndex, float x, float y, float z);

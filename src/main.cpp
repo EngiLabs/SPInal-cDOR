@@ -223,6 +223,7 @@ void setup() {
     irSensorsInit();
     // ledInit();
 
+    servoDriver.begin();
     servoDriver.home();
 }
 
