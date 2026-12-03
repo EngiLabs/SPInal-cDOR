@@ -19,7 +19,6 @@ static float smoothstep01(const float u) {
     return u * u * (3.0f - 2.0f * u);
 }
 
-// 3-phase trapezoidal swing lift: [0..0.22] lift up -> [0.22..0.78] hold in air -> [0.78..1.0] lower down
 static float swing_lift_trapezoid(const float u) {
     if (u <= 0.0f || u >= 1.0f) return 0.0f;
     if (u < 0.22f) return smoothstep01(u / 0.22f);
@@ -27,13 +26,7 @@ static float swing_lift_trapezoid(const float u) {
     return 1.0f - smoothstep01((u - 0.78f) / 0.22f);
 }
 
-static bool foot_point_in_workspace(
-    const uint8_t leg,
-    const float fx,
-    const float fz,
-    const float centerPhi0,
-    const float comMargin
-) {
+static bool foot_point_in_workspace(const uint8_t leg, const float fx, const float fz, const float centerPhi0, const float comMargin) {
     const auto &cfg = Chassis::LEGS[leg];
     float xLeg = 0.0f, zLeg = 0.0f;
     bodyXZToLegXZ(leg, fx, fz, xLeg, zLeg);
@@ -48,25 +41,21 @@ static bool foot_point_in_workspace(
     return true;
 }
 
-static void command_leg_body_xz_y(
-    ServoDriver::Driver &driver,
-    const uint8_t leg,
-    const float bx,
-    const float bz,
-    const float yCmd,
-    const float rExtra
-) {
+static inline float clampf(const float v, const float lo, const float hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+static void command_leg_body_xz_y(ServoDriver::Driver &driver, const uint8_t leg, const float bx, const float bz, const float yCmd, const float rExtra) {
     const auto &cfg = Chassis::LEGS[leg];
     float xLeg = 0.0f, zLeg = 0.0f;
     bodyXZToLegXZ(leg, bx, bz, xLeg, zLeg);
-    const float phiCmd = constrain(atan2f(xLeg, zLeg), cfg.phiMinRad, cfg.phiMaxRad);
-    const float rCmd   = constrain(sqrtf(xLeg * xLeg + zLeg * zLeg) + rExtra, Kinematics::R_MIN, Kinematics::R_MAX);
-    const float ySafe  = constrain(yCmd, Kinematics::Y_MIN, Kinematics::Y_MAX);
+    const float phiCmd = clampf(atan2f(xLeg, zLeg), cfg.phiMinRad, cfg.phiMaxRad);
+    const float rCmd   = clampf(sqrtf(xLeg * xLeg + zLeg * zLeg) + rExtra, Kinematics::R_MIN, Kinematics::R_MAX);
+    const float ySafe  = clampf(yCmd, Kinematics::Y_MIN, Kinematics::Y_MAX);
 
     float alpha, beta;
-    if (solvePlanar(rCmd - Kinematics::L0, ySafe, alpha, beta) == IkStatus::OK) {
+    if (solvePlanar(rCmd - Kinematics::L0, ySafe, alpha, beta) == IkStatus::OK)
         driver.setLegAngles(leg, {.phi = phiCmd, .alpha = alpha, .beta = beta});
-    }
 }
 
 
