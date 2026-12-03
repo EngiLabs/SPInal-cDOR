@@ -15,16 +15,16 @@ namespace Pin {
                       MAX7219_CLK  = 13,
                       MAX7219_CS   = 10;
 
-    constexpr uint8_t SERVO_RF_ALPHA = 7,
+    constexpr uint8_t SERVO_RF_ALPHA = 2,
                       SERVO_RF_PHI   = 9,
                       SERVO_RF_BETA  = 11;
-    constexpr uint8_t SERVO_LF_ALPHA = 6,
+    constexpr uint8_t SERVO_LF_ALPHA = 3,
                       SERVO_LF_PHI   = 8,
                       SERVO_LF_BETA  = 10;
-    constexpr uint8_t SERVO_RB_ALPHA = 17,
+    constexpr uint8_t SERVO_RB_ALPHA = 4,
                       SERVO_RB_PHI   = 15,
                       SERVO_RB_BETA  = 13;
-    constexpr uint8_t SERVO_LB_ALPHA = 0,
+    constexpr uint8_t SERVO_LB_ALPHA = 5,
                       SERVO_LB_PHI   = 2,
                       SERVO_LB_BETA  = 4;
 }
