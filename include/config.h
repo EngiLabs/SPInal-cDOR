@@ -79,8 +79,8 @@ namespace Servos {
                   ALPHA_SERVO_MAX = 156,
                   BETA_SERVO_MIN  = 18,
                   BETA_SERVO_MAX  = 168,
-                  PHI_SERVO_MIN   = 0,
-                  PHI_SERVO_MAX   = 180;
+                  PHI_SERVO_MIN   = 45,
+                  PHI_SERVO_MAX   = 135;
 
     struct Calibration {
         int zero;       // servo's initial position (deg)
@@ -96,7 +96,7 @@ namespace Servos {
                               .maxAngle = ALPHA_SERVO_MAX
                           },
                           CALIB_RB_BETA  = {
-                              .zero     = 160,
+                              .zero     = 146,
                               .dir      = -1,
                               .minAngle = BETA_SERVO_MIN,
                               .maxAngle = BETA_SERVO_MAX
@@ -114,7 +114,7 @@ namespace Servos {
                               .maxAngle = ALPHA_SERVO_MAX
                           },
                           CALIB_LB_BETA  = {
-                              .zero     = 160,
+                              .zero     = 165,
                               .dir      = -1,
                               .minAngle = BETA_SERVO_MIN,
                               .maxAngle = BETA_SERVO_MAX
@@ -138,19 +138,19 @@ namespace Servos {
                               .maxAngle = BETA_SERVO_MAX
                           },
                           CALIB_LF_PHI   = {
-                              .zero     = 90,
+                              .zero     = 97,
                               .dir      = 1,
                               .minAngle = PHI_SERVO_MIN,
                               .maxAngle = PHI_SERVO_MAX
                           };
     constexpr Calibration CALIB_RF_ALPHA = {
-                              .zero     = 96,
+                              .zero     = 100,
                               .dir      = 1,
                               .minAngle = ALPHA_SERVO_MIN,
                               .maxAngle = ALPHA_SERVO_MAX
                           },
                           CALIB_RF_BETA  = {
-                              .zero     = 160,
+                              .zero     = 158,
                               .dir      = -1,
                               .minAngle = BETA_SERVO_MIN,
                               .maxAngle = BETA_SERVO_MAX
