@@ -1,8 +1,7 @@
 #include "relaxable_servo.h"
 
 
-ServoDriver::RelaxableShieldServo::RelaxableShieldServo(const uint8_t twiAddress)
-: Multiservo(twiAddress) {}
+ServoDriver::RelaxableShieldServo::RelaxableShieldServo(const uint8_t twiAddress) : Multiservo(twiAddress) {}
 
 Multiservo::Error ServoDriver::RelaxableShieldServo::attach(const uint16_t pin) {
     m_savedPin = pin;
