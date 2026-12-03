@@ -85,23 +85,31 @@ void kinematicsGetHomePosition(FootPosition &pos) {
     pos.z = Kinematics::HOME_R;
 }
 
+static float wrap_pi(float a) {
+    while (a >  Kinematics::K_PI) a -= 2.0f * Kinematics::K_PI;
+    while (a < -Kinematics::K_PI) a += 2.0f * Kinematics::K_PI;
+    return a;
+}
+
 void kinematicsGetNeutralFootBody(const uint8_t legIndex, const float phi0, float &outBx, float &outBz) {
+    const auto &cfg   = Chassis::LEGS[legIndex < Servos::LEGS ? legIndex : 0];
+    const float gamma = cfg.gamma0Rad + phi0;
+    outBx = cfg.hipX + (cfg.isRight ? 1.0f : -1.0f) * Kinematics::HOME_R * cosf(gamma);
+    outBz = cfg.hipZ + Kinematics::HOME_R * sinf(gamma);
+}
+
+void bodyXZToLegXZ(const uint8_t legIndex, const float bx, const float bz, float &outXLeg, float &outZLeg) {
     const auto &cfg = Chassis::LEGS[legIndex < Servos::LEGS ? legIndex : 0];
-    const float c = cosf(phi0);
-    const float s = sinf(phi0);
-    // right: x_B = hipX + R*cos(phi0), z_B = hipZ + R*sin(phi0)
-    // left:  x_B = hipX - R*cos(phi0), z_B = hipZ + R*sin(phi0)
-    outBx = cfg.hipX + (cfg.isRight ? 1.0f : -1.0f) * Kinematics::HOME_R * c;
-    outBz = cfg.hipZ + Kinematics::HOME_R * s;
+    const float dx  = bx - cfg.hipX;
+    const float dz  = bz - cfg.hipZ;
+    const float sx  = cfg.isRight ? dx : -dx;
+    outXLeg = dz * cfg.cosGamma0 - sx * cfg.sinGamma0;
+    outZLeg = dz * cfg.sinGamma0 + sx * cfg.cosGamma0;
 }
 
 void bodyOffsetToLegPosition(const uint8_t legIndex, const FootPosition &bodyFoot, FootPosition &legPos) {
-    const auto &cfg = Chassis::LEGS[legIndex < Servos::LEGS ? legIndex : 0];
-    const float dx = bodyFoot.x - cfg.hipX;
-    const float dz = bodyFoot.z - cfg.hipZ;
-    legPos.x = dz;
+    bodyXZToLegXZ(legIndex, bodyFoot.x, bodyFoot.z, legPos.x, legPos.z);
     legPos.y = bodyFoot.y;
-    legPos.z = cfg.isRight ? dx : -dx;
 }
 
 void solveLegSteerAndSweep(const uint8_t legIndex, const float wx, const float wz, const float currPhi0, const float stanceTimeS, float &outTargetPhi0, float &outSignedDeltaPhi) {
@@ -114,34 +122,37 @@ void solveLegSteerAndSweep(const uint8_t legIndex, const float wx, const float w
         return;
     }
 
-    const float ux = wx / speedNorm;
-    const float uz = wz / speedNorm;
+    const float ux    = wx / speedNorm;
+    const float uz    = wz / speedNorm;
+    const float sSign = cfg.isRight ? 1.0f : -1.0f;
 
-    const float dirSign = uz >= 0.0f ? 1.0f : -1.0f;
-    const float psi1    = cfg.isRight
-        ? atan2f(-ux * dirSign, uz * dirSign)
-        : atan2f( ux * dirSign, uz * dirSign);
-    const float psi2 = psi1 >= 0.0f ? psi1 - Kinematics::K_PI : (psi1 + Kinematics::K_PI);
+    const float gammaTarget = atan2f(-sSign * ux, uz);
+    const float psi1        = wrap_pi(gammaTarget - cfg.gamma0Rad);
+    const float psi2        = wrap_pi(psi1 + Kinematics::K_PI);
 
-    constexpr float SWEEP_MARGIN = 0.35f;
+    constexpr float SWEEP_MARGIN = 0.24f;
     const float lo = constrain(cfg.phiMinRad + SWEEP_MARGIN, -Kinematics::MAX_STEER_PHI, Kinematics::MAX_STEER_PHI);
     const float hi = constrain(cfg.phiMaxRad - SWEEP_MARGIN, -Kinematics::MAX_STEER_PHI, Kinematics::MAX_STEER_PHI);
 
     const float c1 = constrain(psi1, lo, hi);
     const float c2 = constrain(psi2, lo, hi);
 
-    const float t1x = (cfg.isRight ? -1.0f : 1.0f) * sinf(c1);
-    const float t1z = cosf(c1);
-    const float t2x = (cfg.isRight ? -1.0f : 1.0f) * sinf(c2);
-    const float t2z = cosf(c2);
+    const float g1  = cfg.gamma0Rad + c1;
+    const float g2  = cfg.gamma0Rad + c2;
+    const float t1x = -sSign * sinf(g1);
+    const float t1z = cosf(g1);
+    const float t2x = -sSign * sinf(g2);
+    const float t2z = cosf(g2);
 
-    const float score1 = fabsf(ux * t1x + uz * t1z) - 0.08f * fabsf(c1 - currPhi0);
-    const float score2 = fabsf(ux * t2x + uz * t2z) - 0.08f * fabsf(c2 - currPhi0);
+    const float prefSign = cfg.isFront ? 1.0f : -1.0f;
+    const float score1 = fabsf(ux * t1x + uz * t1z) - 0.08f * fabsf(c1 - currPhi0) + ((c1 * prefSign > 0.0f) ? 0.02f : 0.0f);
+    const float score2 = fabsf(ux * t2x + uz * t2z) - 0.08f * fabsf(c2 - currPhi0) + ((c2 * prefSign > 0.0f) ? 0.02f : 0.0f);
 
     outTargetPhi0 = (score1 >= score2) ? c1 : c2;
 
-    const float tauX = (cfg.isRight ? -1.0f : 1.0f) * sinf(currPhi0);
-    const float tauZ = cosf(currPhi0);
+    const float gOut  = cfg.gamma0Rad + outTargetPhi0;
+    const float tauX  = -sSign * sinf(gOut);
+    const float tauZ  = cosf(gOut);
     const float vTang = wx * tauX + wz * tauZ;
 
     outSignedDeltaPhi = vTang * stanceTimeS / (2.0f * Kinematics::HOME_R);

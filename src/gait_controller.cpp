@@ -19,6 +19,56 @@ static float smoothstep01(const float u) {
     return u * u * (3.0f - 2.0f * u);
 }
 
+// 3-phase trapezoidal swing lift: [0..0.22] lift up -> [0.22..0.78] hold in air -> [0.78..1.0] lower down
+static float swing_lift_trapezoid(const float u) {
+    if (u <= 0.0f || u >= 1.0f) return 0.0f;
+    if (u < 0.22f) return smoothstep01(u / 0.22f);
+    if (u < 0.78f) return 1.0f;
+    return 1.0f - smoothstep01((u - 0.78f) / 0.22f);
+}
+
+static bool foot_point_in_workspace(
+    const uint8_t leg,
+    const float fx,
+    const float fz,
+    const float centerPhi0,
+    const float comMargin
+) {
+    const auto &cfg = Chassis::LEGS[leg];
+    float xLeg = 0.0f, zLeg = 0.0f;
+    bodyXZToLegXZ(leg, fx, fz, xLeg, zLeg);
+    const float r = sqrtf(xLeg * xLeg + zLeg * zLeg);
+    if (r < Kinematics::R_MIN + comMargin || r > Kinematics::R_MAX - comMargin)
+        return false;
+    const float phi = atan2f(xLeg, zLeg);
+    if (phi < cfg.phiMinRad || phi > cfg.phiMaxRad)
+        return false;
+    if (fabsf(phi - centerPhi0) > Gait::MAX_DELTA_PHI_RAD)
+        return false;
+    return true;
+}
+
+static void command_leg_body_xz_y(
+    ServoDriver::Driver &driver,
+    const uint8_t leg,
+    const float bx,
+    const float bz,
+    const float yCmd,
+    const float rExtra
+) {
+    const auto &cfg = Chassis::LEGS[leg];
+    float xLeg = 0.0f, zLeg = 0.0f;
+    bodyXZToLegXZ(leg, bx, bz, xLeg, zLeg);
+    const float phiCmd = constrain(atan2f(xLeg, zLeg), cfg.phiMinRad, cfg.phiMaxRad);
+    const float rCmd   = constrain(sqrtf(xLeg * xLeg + zLeg * zLeg) + rExtra, Kinematics::R_MIN, Kinematics::R_MAX);
+    const float ySafe  = constrain(yCmd, Kinematics::Y_MIN, Kinematics::Y_MAX);
+
+    float alpha, beta;
+    if (solvePlanar(rCmd - Kinematics::L0, ySafe, alpha, beta) == IkStatus::OK) {
+        driver.setLegAngles(leg, {.phi = phiCmd, .alpha = alpha, .beta = beta});
+    }
+}
+
 
 GaitController::GaitController::GaitController(ServoDriver::Driver &driver) : servoDriver(driver) {
     setType(Gait::WALK);
@@ -113,6 +163,13 @@ void GaitController::GaitController::stop(const bool immediate) {
         currentTwist     = {.vx = 0.0f, .vz = 0.0f, .omega = 0.0f};
         mode             = MotionMode::IDLE;
         workspaceClamped = false;
+        for (uint8_t leg = 0; leg < Servos::LEGS; leg++) {
+            auto &s = steerState[leg];
+            s.inSwing = false;
+            kinematicsGetNeutralFootBody(leg, s.currPhi0, s.lastFootX, s.lastFootZ);
+            s.swingStartX = s.lastFootX;
+            s.swingStartZ = s.lastFootZ;
+        }
         applyBodyPoseStatic();
     }
     else
@@ -128,13 +185,20 @@ void GaitController::GaitController::resetToHome() {
     workspaceClamped = false;
     mode             = MotionMode::IDLE;
 
-    for (auto &i : steerState)
-        i = {
-            .prevPhi0   = 0.0f,
-            .currPhi0   = 0.0f,
-            .targetPhi0 = 0.0f,
-            .inSwing    = false
+    for (uint8_t leg = 0; leg < Servos::LEGS; leg++) {
+        float nx = 0.0f, nz = 0.0f;
+        kinematicsGetNeutralFootBody(leg, 0.0f, nx, nz);
+        steerState[leg] = {
+            .prevPhi0    = 0.0f,
+            .currPhi0    = 0.0f,
+            .targetPhi0  = 0.0f,
+            .swingStartX = nx,
+            .swingStartZ = nz,
+            .lastFootX   = nx,
+            .lastFootZ   = nz,
+            .inSwing     = false
         };
+    }
 }
 
 void GaitController::GaitController::popOdometryDelta(OdometryDelta &out) {
@@ -207,25 +271,20 @@ void GaitController::GaitController::applyBodyPoseStatic() const {
     const float sr = sinf(bodyPose.roll);
     const float cp = cosf(bodyPose.pitch);
     const float sp = sinf(bodyPose.pitch);
+    const float cy = cosf(bodyPose.yaw);
+    const float sy = sinf(bodyPose.yaw);
 
     for (uint8_t leg = 0; leg < Servos::LEGS; leg++) {
         float bx, bz;
         kinematicsGetNeutralFootBody(leg, steerState[leg].currPhi0, bx, bz);
-        const float px = bx - bodyPose.dx;
+        const float tx = bx - bodyPose.dx;
+        const float tz = bz - bodyPose.dz;
+        const float px =  tx * cy + tz * sy;
         const float py = Kinematics::HOME_Y - bodyPose.dy;
-        const float pz = bz - bodyPose.dz;
+        const float pz = -tx * sy + tz * cy;
 
         const float yRot = py * cr * cp - px * sr + pz * sp;
-        const float rHoriz = constrain(sqrtf(px * px + pz * pz), Kinematics::R_MIN, Kinematics::R_MAX);
-
-        float alpha, beta;
-        if (solvePlanar(rHoriz - Kinematics::L0, constrain(yRot, Kinematics::Y_MIN, Kinematics::Y_MAX), alpha, beta) == IkStatus::OK) {
-            servoDriver.setLegAngles(leg, {
-                .phi   = steerState[leg].currPhi0 - bodyPose.yaw,
-                .alpha = alpha,
-                .beta  = beta
-            });
-        }
+        command_leg_body_xz_y(servoDriver, leg, px, pz, yRot, 0.0f);
     }
 }
 
@@ -235,9 +294,16 @@ void GaitController::GaitController::executePhiDominantStep(const float dt) {
 
     phase = fmodf(phase + dt / cycleSec, 1.0f);
 
-    float signedDeltaPhi[Servos::LEGS]{};
     float targetPhi0[Servos::LEGS]{};
-    float lambda = 1.0f;
+    float ntx[Servos::LEGS]{};
+    float ntz[Servos::LEGS]{};
+    float halfDx[Servos::LEGS]{};
+    float halfDz[Servos::LEGS]{};
+
+    const bool stoppingZero = (mode == MotionMode::STOPPING &&
+                               fabsf(currentTwist.vx) < 1.0f &&
+                               fabsf(currentTwist.vz) < 1.0f &&
+                               fabsf(currentTwist.omega) < 0.01f);
 
     for (uint8_t leg = 0; leg < Servos::LEGS; leg++) {
         float bx, bz;
@@ -246,82 +312,112 @@ void GaitController::GaitController::executePhiDominantStep(const float dt) {
         const float wx = currentTwist.vx - currentTwist.omega * bz;
         const float wz = currentTwist.vz + currentTwist.omega * bx;
 
-        if (mode == MotionMode::STOPPING &&
-            fabsf(currentTwist.vx) < 1.0f &&
-            fabsf(currentTwist.vz) < 1.0f &&
-            fabsf(currentTwist.omega) < 0.01f) {
-            targetPhi0[leg]     = 0.0f;
-            signedDeltaPhi[leg] = 0.0f;
+        if (stoppingZero) {
+            targetPhi0[leg] = 0.0f;
+            kinematicsGetNeutralFootBody(leg, 0.0f, ntx[leg], ntz[leg]);
+            halfDx[leg] = 0.0f;
+            halfDz[leg] = 0.0f;
         }
-        else
+        else {
+            float dummyDeltaPhi = 0.0f;
             solveLegSteerAndSweep(
                 leg, wx, wz, steerState[leg].currPhi0, stanceSec,
-                targetPhi0[leg], signedDeltaPhi[leg]
+                targetPhi0[leg], dummyDeltaPhi
             );
-        steerState[leg].targetPhi0 = targetPhi0[leg];
-
-        const float amp = fabsf(signedDeltaPhi[leg]);
-        if (amp > 1e-4f) {
-            if (amp * lambda > Gait::MAX_DELTA_PHI_RAD)
-                lambda = Gait::MAX_DELTA_PHI_RAD / amp;
-            const auto &cfg = Chassis::LEGS[leg];
-            const float center = steerState[leg].currPhi0;
-            const float roomHi = cfg.phiMaxRad - center;
-            const float roomLo = center - cfg.phiMinRad;
-            const float room   = max(0.0f, min(roomHi, roomLo));
-            if (amp * lambda > room)
-                lambda = room / amp;
+            kinematicsGetNeutralFootBody(leg, targetPhi0[leg], ntx[leg], ntz[leg]);
+            const float wxT = currentTwist.vx - currentTwist.omega * ntz[leg];
+            const float wzT = currentTwist.vz + currentTwist.omega * ntx[leg];
+            halfDx[leg] = 0.5f * wxT * stanceSec;
+            halfDz[leg] = 0.5f * wzT * stanceSec;
         }
+        steerState[leg].targetPhi0 = targetPhi0[leg];
+    }
+
+    // Unified global lambda scaling checking BOTH radial [R_MIN, R_MAX] and angular [phiMin, phiMax] workspaces
+    const float comMargin = (swingRatio < 0.40f) ? comShiftMm : 0.0f;
+    auto allLegsFit = [&](const float cand) -> bool {
+        for (uint8_t leg = 0; leg < Servos::LEGS; leg++) {
+            const float dx = cand * halfDx[leg];
+            const float dz = cand * halfDz[leg];
+            if (!foot_point_in_workspace(leg, ntx[leg] + dx, ntz[leg] + dz, targetPhi0[leg], comMargin))
+                return false;
+            if (!foot_point_in_workspace(leg, ntx[leg] - dx, ntz[leg] - dz, targetPhi0[leg], comMargin))
+                return false;
+        }
+        return true;
+    };
+
+    float lambda = 1.0f;
+    if (!stoppingZero && !allLegsFit(1.0f)) {
+        float lo = 0.0f, hi = 1.0f;
+        for (uint8_t iter = 0; iter < 7; iter++) {
+            const float mid = 0.5f * (lo + hi);
+            if (allLegsFit(mid)) lo = mid;
+            else                 hi = mid;
+        }
+        lambda = lo;
     }
 
     workspaceClamped = lambda < 0.99f;
 
-    float comShiftR[Servos::LEGS] = {0.0f, 0.0f, 0.0f, 0.0f};
-    if (swingRatio < 0.40f && comShiftMm > 0.1f) {
+    float comShiftX = 0.0f;
+    if (swingRatio < 0.40f && comShiftMm > 0.1f)
         for (uint8_t sLeg = 0; sLeg < Servos::LEGS; sLeg++) {
             const float lp = fmodf(phase + legPhaseOffsets[sLeg], 1.0f);
             if (lp < swingRatio) {
                 const float u = lp / swingRatio;
                 const float shift = comShiftMm * sinf(u * Kinematics::K_PI);
-                const bool swingIsRight = Chassis::LEGS[sLeg].isRight;
-                for (uint8_t k = 0; k < Servos::LEGS; k++)
-                    comShiftR[k] += Chassis::LEGS[k].isRight == swingIsRight ? shift : -shift;
+                comShiftX = Chassis::LEGS[sLeg].isRight ? shift : -shift;
                 break;
             }
         }
-    }
+
+    const float effVx    = currentTwist.vx    * lambda;
+    const float effVz    = currentTwist.vz    * lambda;
+    const float effOmega = currentTwist.omega * lambda;
+    const float dPsiStep = effOmega * dt;
+    const float cosStep  = cosf(dPsiStep);
+    const float sinStep  = sinf(dPsiStep);
 
     const float cr = cosf(bodyPose.roll);
     const float sr = sinf(bodyPose.roll);
     const float cp = cosf(bodyPose.pitch);
     const float sp = sinf(bodyPose.pitch);
+    const float cy = cosf(bodyPose.yaw);
+    const float sy = sinf(bodyPose.yaw);
 
     bool anyReorienting = false;
 
     for (uint8_t leg = 0; leg < Servos::LEGS; leg++) {
         const float legPhase = fmodf(phase + legPhaseOffsets[leg], 1.0f);
-        const float effDelta = signedDeltaPhi[leg] * lambda;
 
-        float phiCmd = 0.0f;
-        float rCmd   = Kinematics::HOME_R + comShiftR[leg];
+        float footX  = steerState[leg].lastFootX;
+        float footZ  = steerState[leg].lastFootZ;
+        float rExtra = 0.0f;
         float yCmd   = Kinematics::HOME_Y - bodyPose.dy;
 
         if (legPhase < swingRatio) {
             // SWING PHASE
             if (!steerState[leg].inSwing) {
-                steerState[leg].inSwing  = true;
-                steerState[leg].prevPhi0 = steerState[leg].currPhi0;
+                steerState[leg].inSwing     = true;
+                steerState[leg].prevPhi0    = steerState[leg].currPhi0;
+                steerState[leg].swingStartX = steerState[leg].lastFootX;
+                steerState[leg].swingStartZ = steerState[leg].lastFootZ;
             }
-            const float u = legPhase / swingRatio;
-            const float h = smoothstep01(u);
+            const float u          = legPhase / swingRatio;
+            const float liftFactor = swing_lift_trapezoid(u);
+            const float hPhi       = smoothstep01((u - 0.12f) / 0.73f);
 
-            steerState[leg].currPhi0 = steerState[leg].prevPhi0 + h * (steerState[leg].targetPhi0 - steerState[leg].prevPhi0);
+            steerState[leg].currPhi0 = steerState[leg].prevPhi0 +
+                                       hPhi * (steerState[leg].targetPhi0 - steerState[leg].prevPhi0);
 
-            phiCmd = steerState[leg].currPhi0 + (2.0f * h - 1.0f) * effDelta;
-            const float sinHalf = sinf(u * Kinematics::K_PI);
-            const float liftFactor = sinHalf * sinHalf;
+            const float endX = ntx[leg] + lambda * halfDx[leg];
+            const float endZ = ntz[leg] + lambda * halfDz[leg];
+            footX = steerState[leg].swingStartX + hPhi * (endX - steerState[leg].swingStartX);
+            footZ = steerState[leg].swingStartZ + hPhi * (endZ - steerState[leg].swingStartZ);
+
             yCmd  += liftHeightMm * liftFactor;
-            rCmd  += 8.0f * liftFactor;
+            rExtra = 6.0f * liftFactor;
         }
         else {
             // STANCE PHASE
@@ -329,37 +425,25 @@ void GaitController::GaitController::executePhiDominantStep(const float dt) {
                 steerState[leg].inSwing  = false;
                 steerState[leg].currPhi0 = steerState[leg].targetPhi0;
             }
-            const float u = (legPhase - swingRatio) / (1.0f - swingRatio);
-            const float sweepOffset = (1.0f - 2.0f * u) * effDelta;
-            phiCmd = steerState[leg].currPhi0 + sweepOffset;
-
-            const float cosSweep = cosf(sweepOffset);
-            if (cosSweep > 0.7f)
-                rCmd = rCmd / cosSweep;
+            const float rx = steerState[leg].lastFootX - effVx * dt;
+            const float rz = steerState[leg].lastFootZ - effVz * dt;
+            footX =  rx * cosStep + rz * sinStep;
+            footZ = -rx * sinStep + rz * cosStep;
         }
+
+        steerState[leg].lastFootX = footX;
+        steerState[leg].lastFootZ = footZ;
 
         if (fabsf(steerState[leg].currPhi0 - steerState[leg].targetPhi0) > 0.02f)
             anyReorienting = true;
 
-        float bx, bz;
-        kinematicsGetNeutralFootBody(leg, phiCmd, bx, bz);
-        yCmd = yCmd * cr * cp - (bx - bodyPose.dx) * sr + (bz - bodyPose.dz) * sp;
-
-        rCmd = constrain(rCmd, Kinematics::R_MIN, Kinematics::R_MAX);
-        yCmd = constrain(yCmd, Kinematics::Y_MIN, Kinematics::Y_MAX);
-
-        float alpha, beta;
-        if (solvePlanar(rCmd - Kinematics::L0, yCmd, alpha, beta) == IkStatus::OK)
-            servoDriver.setLegAngles(leg, {
-                .phi   = phiCmd - bodyPose.yaw,
-                .alpha = alpha,
-                .beta  = beta
-            });
+        const float tx   = (footX + comShiftX) - bodyPose.dx;
+        const float tz   = footZ - bodyPose.dz;
+        const float cmdX =  tx * cy + tz * sy;
+        const float cmdZ = -tx * sy + tz * cy;
+        yCmd = yCmd * cr * cp - cmdX * sr + cmdZ * sp;
+        command_leg_body_xz_y(servoDriver, leg, cmdX, cmdZ, yCmd, rExtra);
     }
-
-    const float effVx    = currentTwist.vx    * lambda;
-    const float effVz    = currentTwist.vz    * lambda;
-    const float effOmega = currentTwist.omega * lambda;
 
     const float stepDx   = effVx    * dt;
     const float stepDz   = effVz    * dt;
@@ -392,6 +476,14 @@ void GaitController::GaitController::executePhiDominantStep(const float dt) {
             currentTwist = {0.0f, 0.0f, 0.0f};
             mode = MotionMode::IDLE;
             workspaceClamped = false;
+            for (uint8_t leg = 0; leg < Servos::LEGS; leg++) {
+                auto &s = steerState[leg];
+                s.currPhi0 = 0.0f;
+                s.inSwing  = false;
+                kinematicsGetNeutralFootBody(leg, 0.0f, s.lastFootX, s.lastFootZ);
+                s.swingStartX = s.lastFootX;
+                s.swingStartZ = s.lastFootZ;
+            }
             applyBodyPoseStatic();
         }
     }
@@ -427,38 +519,45 @@ void GaitController::GaitController::executeDirectLegs(const float dt) {
                 leg, directVectors[leg].x, directVectors[leg].z,
                 steerState[leg].currPhi0, stanceSec, tgtPhi0, dPhi
             );
-            dPhi = constrain(dPhi, -Gait::MAX_DELTA_PHI_RAD, Gait::MAX_DELTA_PHI_RAD);
             steerState[leg].targetPhi0 = tgtPhi0;
 
+            float ntx = 0.0f, ntz = 0.0f;
+            kinematicsGetNeutralFootBody(leg, tgtPhi0, ntx, ntz);
+            const float hdx = 0.5f * directVectors[leg].x * stanceSec;
+            const float hdz = 0.5f * directVectors[leg].z * stanceSec;
+
             const float legPhase = fmodf(phase + legPhaseOffsets[leg], 1.0f);
-            float phiCmd         = 0.0f;
-            float yCmd           = Kinematics::HOME_Y + directVectors[leg].y;
+            float footX = steerState[leg].lastFootX;
+            float footZ = steerState[leg].lastFootZ;
+            float yCmd  = Kinematics::HOME_Y + directVectors[leg].y;
 
             if (legPhase < swingRatio) {
                 if (!steerState[leg].inSwing) {
-                    steerState[leg].inSwing  = true;
-                    steerState[leg].prevPhi0 = steerState[leg].currPhi0;
+                    steerState[leg].inSwing     = true;
+                    steerState[leg].prevPhi0    = steerState[leg].currPhi0;
+                    steerState[leg].swingStartX = steerState[leg].lastFootX;
+                    steerState[leg].swingStartZ = steerState[leg].lastFootZ;
                 }
-                const float u = legPhase / swingRatio;
-                const float h = smoothstep01(u);
+                const float u          = legPhase / swingRatio;
+                const float liftFactor = swing_lift_trapezoid(u);
+                const float hPhi       = smoothstep01((u - 0.12f) / 0.73f);
                 steerState[leg].currPhi0 = steerState[leg].prevPhi0 +
-                                           h * (steerState[leg].targetPhi0 - steerState[leg].prevPhi0);
-                phiCmd = steerState[leg].currPhi0 + (2.0f * h - 1.0f) * dPhi;
-                const float s = sinf(u * Kinematics::K_PI);
-                yCmd += liftHeightMm * (s * s);
+                                           hPhi * (steerState[leg].targetPhi0 - steerState[leg].prevPhi0);
+                footX = steerState[leg].swingStartX + hPhi * ((ntx + hdx) - steerState[leg].swingStartX);
+                footZ = steerState[leg].swingStartZ + hPhi * ((ntz + hdz) - steerState[leg].swingStartZ);
+                yCmd += liftHeightMm * liftFactor;
             }
             else {
                 if (steerState[leg].inSwing) {
                     steerState[leg].inSwing  = false;
                     steerState[leg].currPhi0 = steerState[leg].targetPhi0;
                 }
-                const float u = (legPhase - swingRatio) / (1.0f - swingRatio);
-                phiCmd = steerState[leg].currPhi0 + (1.0f - 2.0f * u) * dPhi;
+                footX = steerState[leg].lastFootX - directVectors[leg].x * dt;
+                footZ = steerState[leg].lastFootZ - directVectors[leg].z * dt;
             }
-
-            float alpha, beta;
-            if (solvePlanar(Kinematics::HOME_R - Kinematics::L0, constrain(yCmd, Kinematics::Y_MIN, Kinematics::Y_MAX), alpha, beta) == IkStatus::OK)
-                servoDriver.setLegAngles(leg, {.phi = phiCmd, .alpha = alpha, .beta = beta});
+            steerState[leg].lastFootX = footX;
+            steerState[leg].lastFootZ = footZ;
+            command_leg_body_xz_y(servoDriver, leg, footX, footZ, yCmd, 0.0f);
         }
     }
 }

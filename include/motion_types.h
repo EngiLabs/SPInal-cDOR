@@ -28,6 +28,10 @@ struct LegSteerState {
     float prevPhi0;
     float currPhi0;
     float targetPhi0;
+    float swingStartX;
+    float swingStartZ;
+    float lastFootX;
+    float lastFootZ;
     bool  inSwing;
 };
 

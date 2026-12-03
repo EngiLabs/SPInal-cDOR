@@ -28,6 +28,7 @@ IkStatus solvePlanar(float R_alpha, float y, float &alpha, float &beta);
 void kinematicsGetHomePosition(FootPosition &pos);
 
 void kinematicsGetNeutralFootBody(uint8_t legIndex, float phi0, float &outBx, float &outBz);
+void bodyXZToLegXZ(uint8_t legIndex, float bx, float bz, float &outXLeg, float &outZLeg);
 void bodyOffsetToLegPosition(uint8_t legIndex, const FootPosition &bodyFoot, FootPosition &legPos);
 void solveLegSteerAndSweep(uint8_t legIndex, float wx, float wz, float currPhi0, float stanceTimeS, float &outTargetPhi0, float &outSignedDeltaPhi);
 

@@ -41,9 +41,9 @@ namespace Kinematics {
                     ALPHA_MAX     =  0.40f * K_PI, // +72 deg
                     BETA_MIN      =  0.0f,
                     BETA_MAX      =  0.75f * K_PI, // +135 deg
-                    PHI_MIN       = -0.50f * K_PI, // -90 deg
-                    PHI_MAX       =  0.50f * K_PI, // +90 deg
-                    MAX_STEER_PHI =  0.36f * K_PI, // ~64.8 deg max base steering (~20 deg sweep)
+                    PHI_MIN       = -0.30f * K_PI, // -54 deg ([45..135] enforced)
+                    PHI_MAX       =  0.30f * K_PI, // +54 deg
+                    MAX_STEER_PHI =  0.40f,        // ~22.9 deg max base steering in [45..135]
                     R_MIN         =  50.0f,        // mm (from phi axis)
                     R_MAX         = 132.0f,        // mm (from phi axis) (safe margin below sqrt(140^2 - 85^2) + 25)
                     Y_MIN         = -120.0f,       // mm
@@ -172,11 +172,25 @@ namespace Chassis {
         float hipZ;
         bool  isRight;
         bool  isFront;
+        float gamma0Rad;
+        float cosGamma0;
+        float sinGamma0;
         float phiMinRad;
         float phiMaxRad;
     };
 
-    constexpr float DEG2RAD = Kinematics::K_PI / 180.0f;
+    constexpr float DEG2RAD     = Kinematics::K_PI / 180.0f;
+    constexpr float MOUNT_45RAD = 0.25f * Kinematics::K_PI;
+    constexpr float COS_MOUNT45 = 0.70710678f;
+    constexpr float SIN_MOUNT45 = 0.70710678f;
+
+    constexpr float phiMinFromCalib(const Servos::Calibration &c) {
+        return static_cast<float>((c.dir > 0 ? (c.minAngle - c.zero) : (c.zero - c.maxAngle)) + 1) * DEG2RAD;
+    }
+
+    constexpr float phiMaxFromCalib(const Servos::Calibration &c) {
+        return static_cast<float>((c.dir > 0 ? (c.maxAngle - c.zero) : (c.zero - c.minAngle)) - 1) * DEG2RAD;
+    }
 
     constexpr LegPlacement LEGS[Servos::LEGS] = {
         {
@@ -184,32 +198,44 @@ namespace Chassis {
             .hipZ      = HIP_OFFSET_Z,
             .isRight   = true,
             .isFront   = true,
-            .phiMinRad = -85.0f * DEG2RAD,
-            .phiMaxRad = 85.0f * DEG2RAD
+            .gamma0Rad = MOUNT_45RAD,
+            .cosGamma0 = COS_MOUNT45,
+            .sinGamma0 = SIN_MOUNT45,
+            .phiMinRad = phiMinFromCalib(Servos::CALIB_RF_PHI),
+            .phiMaxRad = phiMaxFromCalib(Servos::CALIB_RF_PHI)
         }, // RF
         {
             .hipX      = -HIP_OFFSET_X,
             .hipZ      = HIP_OFFSET_Z,
             .isRight   = false,
             .isFront   = true,
-            .phiMinRad = -85.0f * DEG2RAD,
-            .phiMaxRad = 85.0f * DEG2RAD
+            .gamma0Rad = MOUNT_45RAD,
+            .cosGamma0 = COS_MOUNT45,
+            .sinGamma0 = SIN_MOUNT45,
+            .phiMinRad = phiMinFromCalib(Servos::CALIB_LF_PHI),
+            .phiMaxRad = phiMaxFromCalib(Servos::CALIB_LF_PHI)
         }, // LF
         {
             .hipX      = HIP_OFFSET_X,
             .hipZ      = -HIP_OFFSET_Z,
             .isRight   = true,
             .isFront   = false,
-            .phiMinRad = -85.0f * DEG2RAD,
-            .phiMaxRad = 85.0f * DEG2RAD
+            .gamma0Rad = -MOUNT_45RAD,
+            .cosGamma0 = COS_MOUNT45,
+            .sinGamma0 = -SIN_MOUNT45,
+            .phiMinRad = phiMinFromCalib(Servos::CALIB_RB_PHI),
+            .phiMaxRad = phiMaxFromCalib(Servos::CALIB_RB_PHI)
         }, // RB
         {
             .hipX      = -HIP_OFFSET_X,
             .hipZ      = -HIP_OFFSET_Z,
             .isRight   = false,
             .isFront   = false,
-            .phiMinRad = -85.0f * DEG2RAD,
-            .phiMaxRad = 85.0f * DEG2RAD
+            .gamma0Rad = -MOUNT_45RAD,
+            .cosGamma0 = COS_MOUNT45,
+            .sinGamma0 = -SIN_MOUNT45,
+            .phiMinRad = phiMinFromCalib(Servos::CALIB_LB_PHI),
+            .phiMaxRad = phiMaxFromCalib(Servos::CALIB_LB_PHI)
         }  // LB
     };
 }
@@ -248,13 +274,13 @@ namespace Gait {
         CREEP = 2
     };
 
-    constexpr uint16_t DEFAULT_CYCLE_MS     = 2000;   // ms
-    constexpr float    LIFT_HEIGHT          = 45.0f,  // mm
-                       DEFAULT_COM_SHIFT_MM = 8.0f,   // mm
+    constexpr uint16_t DEFAULT_CYCLE_MS     = 1800;   // ms
+    constexpr float    LIFT_HEIGHT          = 30.0f,  // mm
+                       DEFAULT_COM_SHIFT_MM = 4.0f,   // mm
                        MAX_VX_MMS           = 120.0f, // mm/s
                        MAX_VZ_MMS           = 120.0f, // mm/s
                        MAX_OMEGA_RADS       = 1.2f,   // rad/s
-                       MAX_DELTA_PHI_RAD    = 0.35f,  // ~20 deg half-sweep amplitude
+                       MAX_DELTA_PHI_RAD    = 0.30f,  // ~17.2 deg half-sweep amplitude inside [45..135]
                        ACCEL_MMS2           = 300.0f, // velocity smoothing, mm/s^2
                        ANG_ACCEL_RADS2      = 3.0f;   // angular velocity smoothing, rad/s^2
 }

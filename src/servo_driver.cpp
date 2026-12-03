@@ -31,11 +31,9 @@ bool ServoDriver::LegServos::writeAngles(const float phiRad, const float alphaRa
     const float alphaDeg = to_servo_deg_float(alphaRad, calibAlpha.zero, calibAlpha.dir);
     const float betaDeg  = to_servo_deg_float(betaRad,  calibBeta.zero,  calibBeta.dir);
 
-    if (!deg_in_range(phiDeg,   calibPhi.minAngle,   calibPhi.maxAngle)   ||
-        !deg_in_range(alphaDeg, calibAlpha.minAngle, calibAlpha.maxAngle) ||
-        !deg_in_range(betaDeg,  calibBeta.minAngle,  calibBeta.maxAngle)) {
-        return false;
-    }
+    const bool inRange = deg_in_range(phiDeg,   calibPhi.minAngle,   calibPhi.maxAngle)   &&
+                         deg_in_range(alphaDeg, calibAlpha.minAngle, calibAlpha.maxAngle) &&
+                         deg_in_range(betaDeg,  calibBeta.minAngle,  calibBeta.maxAngle);
 
     const int16_t phiUs   = deg_to_pulse_us(phiDeg,   calibPhi.minAngle,   calibPhi.maxAngle);
     const int16_t alphaUs = deg_to_pulse_us(alphaDeg, calibAlpha.minAngle, calibAlpha.maxAngle);
@@ -53,7 +51,7 @@ bool ServoDriver::LegServos::writeAngles(const float phiRad, const float alphaRa
         beta.writeMicroseconds(betaUs);
         lastBetaUs = betaUs;
     }
-    return true;
+    return inRange;
 }
 
 void ServoDriver::LegServos::relax() {
