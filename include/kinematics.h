@@ -25,6 +25,7 @@ const char* ikStatusText(IkStatus st);
 bool forwardKinematics(const LegAngles &angles, FootPosition &pos);
 IkStatus inverseKinematics(const FootPosition &pos, LegAngles &angles);
 IkStatus solvePlanar(float R_alpha, float y, float &alpha, float &beta);
+void solvePlanarClamped(float R_alpha, float y, float &alpha, float &beta);
 void kinematicsGetHomePosition(FootPosition &pos);
 
 void kinematicsGetNeutralFootBody(uint8_t legIndex, float phi0, float &outBx, float &outBz);

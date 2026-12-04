@@ -51,6 +51,18 @@ IkStatus solvePlanar(const float R_alpha, const float y, float &alpha, float &be
     return IkStatus::OK;
 }
 
+void solvePlanarClamped(const float R_alpha, const float y, float &alpha, float &beta) {
+    float C = (R_alpha * R_alpha + y * y -
+               Kinematics::L1 * Kinematics::L1 -
+               Kinematics::L2 * Kinematics::L2) /
+              (2.0f * Kinematics::L1 * Kinematics::L2);
+    C     = constrain(C, Kinematics::C_MIN, 1.0f);
+    beta  = acosf(C);
+    alpha = atan2f(y, R_alpha) +
+            atan2f(Kinematics::L2 * sinf(beta), Kinematics::L1 + Kinematics::L2 * cosf(beta));
+    alpha = constrain(alpha, Kinematics::ALPHA_MIN, Kinematics::ALPHA_MAX);
+}
+
 IkStatus inverseKinematics(const FootPosition &pos, LegAngles &angles) {
     constexpr float EPS = 1e-6f;
     const float rho = sqrtf(pos.x * pos.x + pos.z * pos.z);
@@ -126,29 +138,38 @@ void solveLegSteerAndSweep(const uint8_t legIndex, const float wx, const float w
     const float uz    = wz / speedNorm;
     const float sSign = cfg.isRight ? 1.0f : -1.0f;
 
-    const float gammaTarget = atan2f(-sSign * ux, uz);
-    const float psi1        = wrap_pi(gammaTarget - cfg.gamma0Rad);
-    const float psi2        = wrap_pi(psi1 + Kinematics::K_PI);
+    const float align0 = fabsf(ux * (-sSign * cfg.sinGamma0) + uz * cfg.cosGamma0);
+    if (align0 >= Gait::MIN_TANG_SHARE)
+        outTargetPhi0 = 0.0f;
+    else {
+        constexpr float MAX_DEV_RAD  = 0.82303f; // acos(0.68)
+        constexpr float SWEEP_MARGIN = 0.24f;
+        const float lo = constrain(cfg.phiMinRad + SWEEP_MARGIN, -Kinematics::MAX_STEER_PHI, Kinematics::MAX_STEER_PHI);
+        const float hi = constrain(cfg.phiMaxRad - SWEEP_MARGIN, -Kinematics::MAX_STEER_PHI, Kinematics::MAX_STEER_PHI);
 
-    constexpr float SWEEP_MARGIN = 0.24f;
-    const float lo = constrain(cfg.phiMinRad + SWEEP_MARGIN, -Kinematics::MAX_STEER_PHI, Kinematics::MAX_STEER_PHI);
-    const float hi = constrain(cfg.phiMaxRad - SWEEP_MARGIN, -Kinematics::MAX_STEER_PHI, Kinematics::MAX_STEER_PHI);
+        const float gammaTarget = atan2f(-sSign * ux, uz);
+        const float psi1        = wrap_pi(gammaTarget - cfg.gamma0Rad);
+        const float psi2        = wrap_pi(psi1 + Kinematics::K_PI);
 
-    const float c1 = constrain(psi1, lo, hi);
-    const float c2 = constrain(psi2, lo, hi);
+        auto minShift = [&](const float psi) -> float {
+            float raw = 0.0f;
+            if (psi >  MAX_DEV_RAD) raw = psi - MAX_DEV_RAD;
+            if (psi < -MAX_DEV_RAD) raw = psi + MAX_DEV_RAD;
+            return constrain(raw, lo, hi);
+        };
 
-    const float g1  = cfg.gamma0Rad + c1;
-    const float g2  = cfg.gamma0Rad + c2;
-    const float t1x = -sSign * sinf(g1);
-    const float t1z = cosf(g1);
-    const float t2x = -sSign * sinf(g2);
-    const float t2z = cosf(g2);
+        const float c1 = minShift(psi1);
+        const float c2 = minShift(psi2);
 
-    const float prefSign = cfg.isFront ? 1.0f : -1.0f;
-    const float score1 = fabsf(ux * t1x + uz * t1z) - 0.08f * fabsf(c1 - currPhi0) + ((c1 * prefSign > 0.0f) ? 0.02f : 0.0f);
-    const float score2 = fabsf(ux * t2x + uz * t2z) - 0.08f * fabsf(c2 - currPhi0) + ((c2 * prefSign > 0.0f) ? 0.02f : 0.0f);
+        const float g1  = cfg.gamma0Rad + c1;
+        const float g2  = cfg.gamma0Rad + c2;
+        const float a1  = fabsf(ux * (-sSign * sinf(g1)) + uz * cosf(g1));
+        const float a2  = fabsf(ux * (-sSign * sinf(g2)) + uz * cosf(g2));
 
-    outTargetPhi0 = (score1 >= score2) ? c1 : c2;
+        const float score1 = a1 - 0.15f * fabsf(c1) - 0.05f * fabsf(c1 - currPhi0);
+        const float score2 = a2 - 0.15f * fabsf(c2) - 0.05f * fabsf(c2 - currPhi0);
+        outTargetPhi0 = score1 >= score2 ? c1 : c2;
+    }
 
     const float gOut  = cfg.gamma0Rad + outTargetPhi0;
     const float tauX  = -sSign * sinf(gOut);

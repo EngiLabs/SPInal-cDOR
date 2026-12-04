@@ -21,22 +21,36 @@ static float smoothstep01(const float u) {
 
 static float swing_lift_trapezoid(const float u) {
     if (u <= 0.0f || u >= 1.0f) return 0.0f;
-    if (u < 0.22f) return smoothstep01(u / 0.22f);
-    if (u < 0.78f) return 1.0f;
-    return 1.0f - smoothstep01((u - 0.78f) / 0.22f);
+    if (u < 0.16f) return smoothstep01(u / 0.16f);
+    if (u < 0.82f) return 1.0f;
+    return 1.0f - smoothstep01((u - 0.82f) / 0.18f);
 }
 
-static bool foot_point_in_workspace(const uint8_t leg, const float fx, const float fz, const float centerPhi0, const float comMargin) {
+static float swing_phi_sweep(const float u) {
+    const float s = (u - 0.08f) / 0.66f;
+    if (s <= 0.0f) return 0.0f;
+    if (s >= 1.0f) return 1.0f;
+    constexpr float B     = 0.15f;
+    constexpr float DENOM = 2.0f * B * (1.0f - B);
+    if (s < B) return s * s / DENOM;
+    if (s > 1.0f - B) {
+        const float d = 1.0f - s;
+        return 1.0f - d * d / DENOM;
+    }
+    return (s - 0.5f * B) / (1.0f - B);
+}
+
+static bool eval_foot_leg_polar(const uint8_t leg, const float fx, const float fz, const float centerPhi0, const float comMargin, float &outPhi, float &outR) {
     const auto &cfg = Chassis::LEGS[leg];
     float xLeg = 0.0f, zLeg = 0.0f;
     bodyXZToLegXZ(leg, fx, fz, xLeg, zLeg);
-    const float r = sqrtf(xLeg * xLeg + zLeg * zLeg);
-    if (r < Kinematics::R_MIN + comMargin || r > Kinematics::R_MAX - comMargin)
+    outR = sqrtf(xLeg * xLeg + zLeg * zLeg);
+    if (outR < 52.0f + comMargin || outR > 128.0f - comMargin)
         return false;
-    const float phi = atan2f(xLeg, zLeg);
-    if (phi < cfg.phiMinRad || phi > cfg.phiMaxRad)
+    outPhi = atan2f(xLeg, zLeg);
+    if (outPhi < cfg.phiMinRad || outPhi > cfg.phiMaxRad)
         return false;
-    if (fabsf(phi - centerPhi0) > Gait::MAX_DELTA_PHI_RAD)
+    if (fabsf(outPhi - centerPhi0) > Gait::MAX_DELTA_PHI_RAD)
         return false;
     return true;
 }
@@ -54,8 +68,8 @@ static void command_leg_body_xz_y(ServoDriver::Driver &driver, const uint8_t leg
     const float ySafe  = clampf(yCmd, Kinematics::Y_MIN, Kinematics::Y_MAX);
 
     float alpha, beta;
-    if (solvePlanar(rCmd - Kinematics::L0, ySafe, alpha, beta) == IkStatus::OK)
-        driver.setLegAngles(leg, {.phi = phiCmd, .alpha = alpha, .beta = beta});
+    solvePlanarClamped(rCmd - Kinematics::L0, ySafe, alpha, beta);
+    driver.setLegAngles(leg, {.phi = phiCmd, .alpha = alpha, .beta = beta});
 }
 
 
@@ -92,14 +106,18 @@ void GaitController::GaitController::setType(const uint8_t type) {
             legPhaseOffsets[Servos::LEG_LF] = 0.75f;
             break;
     }
+    const uint16_t minCycle = (swingRatio < 0.35f) ? Gait::MIN_WALK_CYCLE_MS : Gait::MIN_TROT_CYCLE_MS;
+    if (cycleMs < minCycle)
+        cycleMs = minCycle;
 }
 
 void GaitController::GaitController::setGaitParams(const uint8_t type, const uint16_t newCycleMs, const float liftMm, const float shiftMm) {
     setType(type);
+    const uint16_t minCycle = (swingRatio < 0.35f) ? Gait::MIN_WALK_CYCLE_MS : Gait::MIN_TROT_CYCLE_MS;
     if (newCycleMs >= 300 && newCycleMs <= 5000)
-        cycleMs = newCycleMs;
-    liftHeightMm = constrain(liftMm, 5.0f, 65.0f);
-    comShiftMm   = constrain(shiftMm, 0.0f, 30.0f);
+        cycleMs = newCycleMs < minCycle ? minCycle : newCycleMs;
+    liftHeightMm = constrain(liftMm, 5.0f, 35.0f);
+    comShiftMm   = constrain(shiftMm, 0.0f, 6.0f);
 }
 
 void GaitController::GaitController::setTwist(const float vxMms, const float vzMms, const float omegaRadS) {
@@ -322,15 +340,21 @@ void GaitController::GaitController::executePhiDominantStep(const float dt) {
         steerState[leg].targetPhi0 = targetPhi0[leg];
     }
 
-    // Unified global lambda scaling checking BOTH radial [R_MIN, R_MAX] and angular [phiMin, phiMax] workspaces
-    const float comMargin = (swingRatio < 0.40f) ? comShiftMm : 0.0f;
+    const float comMargin       = swingRatio < 0.40f ? comShiftMm : 0.0f;
+    const float sweepSec        = 0.66f * swingRatio * cycleSec;
+    const float maxSwingDPhi    = sweepSec * Gait::MAX_PHI_SWING_RADS / 1.18f;
+    const float maxSwingDRadial = sweepSec * Gait::MAX_RADIAL_SWING_MMS / 1.18f;
+
     auto allLegsFit = [&](const float cand) -> bool {
         for (uint8_t leg = 0; leg < Servos::LEGS; leg++) {
             const float dx = cand * halfDx[leg];
             const float dz = cand * halfDz[leg];
-            if (!foot_point_in_workspace(leg, ntx[leg] + dx, ntz[leg] + dz, targetPhi0[leg], comMargin))
+            float phiF = 0.0f, rF = 0.0f, phiB = 0.0f, rB = 0.0f;
+            if (!eval_foot_leg_polar(leg, ntx[leg] + dx, ntz[leg] + dz, targetPhi0[leg], comMargin, phiF, rF))
                 return false;
-            if (!foot_point_in_workspace(leg, ntx[leg] - dx, ntz[leg] - dz, targetPhi0[leg], comMargin))
+            if (!eval_foot_leg_polar(leg, ntx[leg] - dx, ntz[leg] - dz, targetPhi0[leg], comMargin, phiB, rB))
+                return false;
+            if (fabsf(phiF - phiB) > maxSwingDPhi || fabsf(rF - rB) > maxSwingDRadial)
                 return false;
         }
         return true;
@@ -395,7 +419,7 @@ void GaitController::GaitController::executePhiDominantStep(const float dt) {
             }
             const float u          = legPhase / swingRatio;
             const float liftFactor = swing_lift_trapezoid(u);
-            const float hPhi       = smoothstep01((u - 0.12f) / 0.73f);
+            const float hPhi       = swing_phi_sweep(u);
 
             steerState[leg].currPhi0 = steerState[leg].prevPhi0 +
                                        hPhi * (steerState[leg].targetPhi0 - steerState[leg].prevPhi0);
@@ -406,7 +430,7 @@ void GaitController::GaitController::executePhiDominantStep(const float dt) {
             footZ = steerState[leg].swingStartZ + hPhi * (endZ - steerState[leg].swingStartZ);
 
             yCmd  += liftHeightMm * liftFactor;
-            rExtra = 6.0f * liftFactor;
+            rExtra = 8.0f * liftFactor;
         }
         else {
             // STANCE PHASE
@@ -529,7 +553,7 @@ void GaitController::GaitController::executeDirectLegs(const float dt) {
                 }
                 const float u          = legPhase / swingRatio;
                 const float liftFactor = swing_lift_trapezoid(u);
-                const float hPhi       = smoothstep01((u - 0.12f) / 0.73f);
+                const float hPhi       = swing_phi_sweep(u);
                 steerState[leg].currPhi0 = steerState[leg].prevPhi0 +
                                            hPhi * (steerState[leg].targetPhi0 - steerState[leg].prevPhi0);
                 footX = steerState[leg].swingStartX + hPhi * ((ntx + hdx) - steerState[leg].swingStartX);
