@@ -50,8 +50,8 @@ namespace Kinematics {
                     Y_MAX         =  -35.0f,       // mm
                     EPS           =  1e-4f;
 
-    constexpr float HOME_R = 70.0f;  // mm
-    constexpr float HOME_Y = -80.0f;  // mm
+    constexpr float HOME_R = 75.0f;  // mm
+    constexpr float HOME_Y = -70.0f;  // mm
 }
 
 namespace Servos {
@@ -71,6 +71,9 @@ namespace Servos {
         LEG_RB = 2,
         LEG_LB = 3
     };
+
+    constexpr float FS90_NO_LOAD_RADS    = 8.73f,  // rad/s (0.12 s/60 deg @ 4.8V)
+                    PDI2010_NO_LOAD_RADS = 11.64f; // rad/s (0.09 s/60 deg @ 6.0V)
 
     constexpr int DEFAULT_MIN_PULSE_US = 490,
                   DEFAULT_MAX_PULSE_US = 2400;
@@ -274,13 +277,18 @@ namespace Gait {
         CREEP = 2
     };
 
-    constexpr uint16_t DEFAULT_CYCLE_MS     = 1800;   // ms
-    constexpr float    LIFT_HEIGHT          = 30.0f,  // mm
+    constexpr uint16_t DEFAULT_CYCLE_MS     = 1200,   // ms (500 ms swing in WALK: 330 ms linear sweep + 130 ms settle)
+                       MIN_WALK_CYCLE_MS    = 900,    // ms floor for WALK/CREEP (swingRatio < 0.35)
+                       MIN_TROT_CYCLE_MS    = 600;    // ms floor for TROT (swingRatio >= 0.35)
+    constexpr float    LIFT_HEIGHT          = 30.0f,  // mm (safe for RB beta >= 18 deg at HOME_Y = -70 mm)
                        DEFAULT_COM_SHIFT_MM = 4.0f,   // mm
                        MAX_VX_MMS           = 120.0f, // mm/s
                        MAX_VZ_MMS           = 120.0f, // mm/s
                        MAX_OMEGA_RADS       = 1.2f,   // rad/s
-                       MAX_DELTA_PHI_RAD    = 0.30f,  // ~17.2 deg half-sweep amplitude inside [45..135]
+                       MAX_DELTA_PHI_RAD    = 0.32f,  // ~18.3 deg half-sweep amplitude inside [45..135]
+                       MIN_TANG_SHARE       = 0.68f,  // keep phi0 = 0 in X-stance unless |u . tau(0)| < 0.68 (diag crab)
+                       MAX_PHI_SWING_RADS   = 1.85f,  // ~106 deg/s conservative loaded closed-loop rate for analog FS90
+                       MAX_RADIAL_SWING_MMS = 160.0f, // mm/s safe radial swing rate for PDI-2010MG + FS90 beta
                        ACCEL_MMS2           = 300.0f, // velocity smoothing, mm/s^2
                        ANG_ACCEL_RADS2      = 3.0f;   // angular velocity smoothing, rad/s^2
 }
