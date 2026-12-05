@@ -35,20 +35,22 @@ namespace Kinematics {
                     L2 = 70.0f;  // beta  (mm)
 
     // angle & workspace limits
-    constexpr float C_MIN         = -0.70710678f,  // -1/sqrt2 (cos 135 deg)
-                    K_PI          =  3.14159265f,
-                    ALPHA_MIN     = -0.40f * K_PI, // -72 deg
-                    ALPHA_MAX     =  0.40f * K_PI, // +72 deg
-                    BETA_MIN      =  0.0f,
-                    BETA_MAX      =  0.75f * K_PI, // +135 deg
-                    PHI_MIN       = -0.30f * K_PI, // -54 deg ([45..135] enforced)
-                    PHI_MAX       =  0.30f * K_PI, // +54 deg
-                    MAX_STEER_PHI =  0.40f,        // ~22.9 deg max base steering in [45..135]
-                    R_MIN         =  50.0f,        // mm (from phi axis)
-                    R_MAX         = 132.0f,        // mm (from phi axis) (safe margin below sqrt(140^2 - 85^2) + 25)
-                    Y_MIN         = -120.0f,       // mm
-                    Y_MAX         =  -35.0f,       // mm
-                    EPS           =  1e-4f;
+    constexpr float C_MIN               = -0.70710678f,  // -1/sqrt2 (cos 135 deg)
+                    K_PI                =  3.14159265f,
+                    ALPHA_MIN           = -0.40f * K_PI, // -72 deg
+                    ALPHA_MAX           =  0.40f * K_PI, // +72 deg
+                    BETA_MIN            =  0.0f,
+                    BETA_MAX            =  0.75f * K_PI, // +135 deg
+                    PHI_MIN             = -0.30f * K_PI, // -54 deg ([45..135] enforced)
+                    PHI_MAX             =  0.30f * K_PI, // +54 deg
+                    R_MIN               =  50.0f,        // mm (from phi axis)
+                    R_MAX               = 132.0f,        // mm (from phi axis)
+                    STANCE_R_MIN        =  52.0f,        // mm safe floor reach min
+                    STANCE_R_MAX        = 124.0f,        // mm safe floor reach max
+                    MAX_STEP_RADIUS_MM  =  26.0f,        // mm max foot offset from neutral home point
+                    Y_MIN               = -120.0f,       // mm
+                    Y_MAX               =  -35.0f,       // mm
+                    EPS                 =  1e-4f;
 
     constexpr float HOME_R = 75.0f;  // mm
     constexpr float HOME_Y = -70.0f;  // mm
@@ -167,8 +169,8 @@ namespace Servos {
 }
 
 namespace Chassis {
-    constexpr float HIP_OFFSET_X = 0.0f;  // mm
-    constexpr float HIP_OFFSET_Z = 0.0f;  // mm
+    constexpr float HIP_OFFSET_X = 35.0f;  // mm
+    constexpr float HIP_OFFSET_Z = 47.5f;  // mm
 
     struct LegPlacement {
         float hipX;
@@ -272,25 +274,28 @@ namespace Protocol {
 
 namespace Gait {
     enum Type : uint8_t {
-        WALK  = 0,
-        TROT  = 1,
-        CREEP = 2
+        PUSH  = 0,  // 4-leg synchronous body push + sequential 1-by-1 leg transfer
+        TROT  = 1,  // diagonal pairs (50% swing)
+        CREEP = 2   // continuous wave crawl (25% swing)
     };
 
-    constexpr uint16_t DEFAULT_CYCLE_MS     = 1200,   // ms (500 ms swing in WALK: 330 ms linear sweep + 130 ms settle)
-                       MIN_WALK_CYCLE_MS    = 900,    // ms floor for WALK/CREEP (swingRatio < 0.35)
-                       MIN_TROT_CYCLE_MS    = 600;    // ms floor for TROT (swingRatio >= 0.35)
-    constexpr float    LIFT_HEIGHT          = 30.0f,  // mm (safe for RB beta >= 18 deg at HOME_Y = -70 mm)
-                       DEFAULT_COM_SHIFT_MM = 4.0f,   // mm
-                       MAX_VX_MMS           = 120.0f, // mm/s
-                       MAX_VZ_MMS           = 120.0f, // mm/s
-                       MAX_OMEGA_RADS       = 1.2f,   // rad/s
-                       MAX_DELTA_PHI_RAD    = 0.32f,  // ~18.3 deg half-sweep amplitude inside [45..135]
-                       MIN_TANG_SHARE       = 0.68f,  // keep phi0 = 0 in X-stance unless |u . tau(0)| < 0.68 (diag crab)
-                       MAX_PHI_SWING_RADS   = 1.85f,  // ~106 deg/s conservative loaded closed-loop rate for analog FS90
-                       MAX_RADIAL_SWING_MMS = 160.0f, // mm/s safe radial swing rate for PDI-2010MG + FS90 beta
-                       ACCEL_MMS2           = 300.0f, // velocity smoothing, mm/s^2
-                       ANG_ACCEL_RADS2      = 3.0f;   // angular velocity smoothing, rad/s^2
+    constexpr uint16_t DEFAULT_CYCLE_MS       = 2000,   // ms default cycle for PUSH
+                       DEFAULT_TROT_CYCLE_MS  = 900,    // ms default cycle for TROT
+                       DEFAULT_CREEP_CYCLE_MS = 2000,   // ms default cycle for CREEP
+                       MIN_PUSH_CYCLE_MS      = 1200,   // ms floor for PUSH (4 sequential swings + push)
+                       MIN_CREEP_CYCLE_MS     = 1000,   // ms floor for CREEP (swingRatio = 0.25)
+                       MIN_TROT_CYCLE_MS      = 450;    // ms floor for TROT (swingRatio = 0.50)
+    constexpr float    LIFT_HEIGHT            = 26.0f,  // mm vertical swing clearance
+                       SWING_RADIAL_EXTRA_MM  = 6.0f,   // mm outward knee clearance during swing
+                       DEFAULT_COM_SHIFT_MM   = 12.0f,  // mm lateral CoM shift into support triangle
+                       MAX_COM_SHIFT_MM       = 20.0f,  // mm max allowed CoM shift
+                       PUSH_DUTY_RATIO        = 0.28f,  // fraction of PUSH cycle where all 4 feet propel body
+                       MAX_VX_MMS             = 120.0f, // mm/s
+                       MAX_VZ_MMS             = 120.0f, // mm/s
+                       MAX_OMEGA_RADS         = 1.2f,   // rad/s
+                       MAX_SWING_SPEED_MMS    = 205.0f, // mm/s max loaded foot transfer speed in air
+                       ACCEL_MMS2             = 300.0f, // velocity smoothing, mm/s^2
+                       ANG_ACCEL_RADS2        = 3.0f;   // angular velocity smoothing, rad/s^2
 }
 
 namespace Imu {
