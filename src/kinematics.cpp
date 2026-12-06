@@ -4,17 +4,6 @@
 #include <math.h>
 
 
-const char* ikStatusText(const IkStatus st) {
-    switch (st) {
-        case IkStatus::OK:           return "OK";
-        case IkStatus::OUT_OF_REACH: return "|C| out of limits";
-        case IkStatus::BETA_LIMIT:   return "beta out of limits";
-        case IkStatus::ALPHA_LIMIT:  return "alpha out of limits";
-        case IkStatus::PHI_LIMIT:    return "phi out of limits";
-    }
-    return "?";
-}
-
 bool forwardKinematics(const LegAngles &angles, FootPosition &pos) {
     const float r_total = Kinematics::L0 +
                           Kinematics::L1 * cosf(angles.alpha) +
@@ -97,17 +86,10 @@ void kinematicsGetHomePosition(FootPosition &pos) {
     pos.z = Kinematics::HOME_R;
 }
 
-static float wrap_pi(float a) {
-    while (a >  Kinematics::K_PI) a -= 2.0f * Kinematics::K_PI;
-    while (a < -Kinematics::K_PI) a += 2.0f * Kinematics::K_PI;
-    return a;
-}
-
-void kinematicsGetNeutralFootBody(const uint8_t legIndex, const float phi0, float &outBx, float &outBz) {
-    const auto &cfg   = Chassis::LEGS[legIndex < Servos::LEGS ? legIndex : 0];
-    const float gamma = cfg.gamma0Rad + phi0;
-    outBx = cfg.hipX + (cfg.isRight ? 1.0f : -1.0f) * Kinematics::HOME_R * cosf(gamma);
-    outBz = cfg.hipZ + Kinematics::HOME_R * sinf(gamma);
+void kinematicsGetNeutralFootBody(const uint8_t legIndex, float &outBx, float &outBz) {
+    const auto &cfg = Chassis::LEGS[legIndex < Servos::LEGS ? legIndex : 0];
+    outBx = cfg.hipX + (cfg.isRight ? 1.0f : -1.0f) * Kinematics::HOME_R * cfg.cosGamma0;
+    outBz = cfg.hipZ + Kinematics::HOME_R * cfg.sinGamma0;
 }
 
 void bodyXZToLegXZ(const uint8_t legIndex, const float bx, const float bz, float &outXLeg, float &outZLeg) {
@@ -124,57 +106,33 @@ void bodyOffsetToLegPosition(const uint8_t legIndex, const FootPosition &bodyFoo
     legPos.y = bodyFoot.y;
 }
 
-void solveLegSteerAndSweep(const uint8_t legIndex, const float wx, const float wz, const float currPhi0, const float stanceTimeS, float &outTargetPhi0, float &outSignedDeltaPhi) {
-    const auto &cfg = Chassis::LEGS[legIndex < Servos::LEGS ? legIndex : 0];
-    const float speedNorm = sqrtf(wx * wx + wz * wz);
+// Exact SE(2) foot target around fixed neutral home stance:
+//   tau = +0.5 -> anterior touchdown point P+_i before stance push
+//   tau =  0.0 -> neutral home point P0_i at mid-stance
+//   tau = -0.5 -> posterior liftoff point P-_i after stance push
+void kinematicsSe2FootFromNeutral(
+    const uint8_t legIndex,
+    const float tau,
+    const float dX,
+    const float dZ,
+    const float dPsi,
+    float &outBx,
+    float &outBz
+) {
+    float x0 = 0.0f, z0 = 0.0f;
+    kinematicsGetNeutralFootBody(legIndex, x0, z0);
 
-    if (speedNorm < 1e-3f) {
-        outTargetPhi0     = currPhi0;
-        outSignedDeltaPhi = 0.0f;
-        return;
+    const float ang = tau * dPsi;
+    const float c   = cosf(ang);
+    const float s   = sinf(ang);
+
+    float k1 = tau;
+    float k2 = 0.0f;
+    if (fabsf(dPsi) > 1e-4f) {
+        k1 = s / dPsi;
+        k2 = (1.0f - c) / dPsi;
     }
 
-    const float ux    = wx / speedNorm;
-    const float uz    = wz / speedNorm;
-    const float sSign = cfg.isRight ? 1.0f : -1.0f;
-
-    const float align0 = fabsf(ux * (-sSign * cfg.sinGamma0) + uz * cfg.cosGamma0);
-    if (align0 >= Gait::MIN_TANG_SHARE)
-        outTargetPhi0 = 0.0f;
-    else {
-        constexpr float MAX_DEV_RAD  = 0.82303f; // acos(0.68)
-        constexpr float SWEEP_MARGIN = 0.24f;
-        const float lo = constrain(cfg.phiMinRad + SWEEP_MARGIN, -Kinematics::MAX_STEER_PHI, Kinematics::MAX_STEER_PHI);
-        const float hi = constrain(cfg.phiMaxRad - SWEEP_MARGIN, -Kinematics::MAX_STEER_PHI, Kinematics::MAX_STEER_PHI);
-
-        const float gammaTarget = atan2f(-sSign * ux, uz);
-        const float psi1        = wrap_pi(gammaTarget - cfg.gamma0Rad);
-        const float psi2        = wrap_pi(psi1 + Kinematics::K_PI);
-
-        auto minShift = [&](const float psi) -> float {
-            float raw = 0.0f;
-            if (psi >  MAX_DEV_RAD) raw = psi - MAX_DEV_RAD;
-            if (psi < -MAX_DEV_RAD) raw = psi + MAX_DEV_RAD;
-            return constrain(raw, lo, hi);
-        };
-
-        const float c1 = minShift(psi1);
-        const float c2 = minShift(psi2);
-
-        const float g1  = cfg.gamma0Rad + c1;
-        const float g2  = cfg.gamma0Rad + c2;
-        const float a1  = fabsf(ux * (-sSign * sinf(g1)) + uz * cosf(g1));
-        const float a2  = fabsf(ux * (-sSign * sinf(g2)) + uz * cosf(g2));
-
-        const float score1 = a1 - 0.15f * fabsf(c1) - 0.05f * fabsf(c1 - currPhi0);
-        const float score2 = a2 - 0.15f * fabsf(c2) - 0.05f * fabsf(c2 - currPhi0);
-        outTargetPhi0 = score1 >= score2 ? c1 : c2;
-    }
-
-    const float gOut  = cfg.gamma0Rad + outTargetPhi0;
-    const float tauX  = -sSign * sinf(gOut);
-    const float tauZ  = cosf(gOut);
-    const float vTang = wx * tauX + wz * tauZ;
-
-    outSignedDeltaPhi = vTang * stanceTimeS / (2.0f * Kinematics::HOME_R);
+    outBx = (x0 * c - z0 * s) + (k1 * dX - k2 * dZ);
+    outBz = (x0 * s + z0 * c) + (k1 * dZ + k2 * dX);
 }

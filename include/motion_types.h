@@ -24,14 +24,11 @@ struct OdometryDelta {
     float dpsi;   // rad (+CCW)
 };
 
-struct LegSteerState {
-    float prevPhi0;
-    float currPhi0;
-    float targetPhi0;
+struct LegTrackState {
     float swingStartX;
     float swingStartZ;
-    float lastFootX;
-    float lastFootZ;
+    float footX;
+    float footZ;
     bool  inSwing;
 };
 
