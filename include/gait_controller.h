@@ -33,7 +33,7 @@ namespace GaitController {
         void enterActiveMotion();
         void stepVelocityRamp(float dt);
         void updateGotoController();
-        float computeStepLambda(float rawDx, float rawDz, float rawDpsi, float swingSec, float comMargin) const;
+        static float computeStepLambda(float rawDx, float rawDz, float rawDpsi, float swingSec, float comMargin) ;
         void applyStepOdometry(float stepDx, float stepDz, float stepDpsi, float cosStep, float sinStep);
         void executePushStep(float dt);
         void executeContinuousStep(float dt);
@@ -54,7 +54,6 @@ namespace GaitController {
         float phase = 0.0f;
         bool workspaceClamped = false;
 
-        // PUSH gait latched transfer state
         bool pushTransferLatched = false;
         bool pushHasLatchedStep = false;
         bool pushFirstRight = true;
@@ -93,12 +92,10 @@ namespace GaitController {
 
         LegTrackState legState[Servos::LEGS]{};
 
-        // direct-leg vector mode state
         uint8_t directLegMask = 0;
         DirectLegMode directMode = DirectLegMode::POS_OFFSET;
         FootPosition directVectors[Servos::LEGS]{};
 
-        // accumulated step odometry since last telemetry read
         OdometryDelta odomAccum{
             .dx   = 0.0f,
             .dz   = 0.0f,

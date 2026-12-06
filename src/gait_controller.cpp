@@ -23,8 +23,8 @@ namespace {
         return target;
     }
 
-    inline float clampf(const float v, const float lo, const float hi) {
-        return v < lo ? lo : (v > hi ? hi : v);
+    float clampf(const float v, const float lo, const float hi) {
+        return v < lo ? lo : v > hi ? hi : v;
     }
 
     float smoothstep01(const float u) {
@@ -54,12 +54,11 @@ namespace {
         return 1.0f - smoothstep01((u - 0.80f) / 0.20f);
     }
 
-    // Horizontal transfer completes in u in [0.08..0.80] so foot lifts vertically first and settles vertically before touchdown
     float swing_sweep_ramp(const float u) {
         return rounded_ramp01((u - 0.08f) / 0.72f);
     }
 
-    // Smooth periodic CoM wave in [-1..+1] for CREEP (right legs swing in [0..0.5), left legs swing in [0.5..1))
+    // CoM wave in [-1..+1] for CREEP (right in [0..0.5), left in [0.5..1))
     float creep_com_wave(const float p) {
         if (p < 0.04f) return -1.0f + 2.0f * smoothstep01((p + 0.04f) / 0.08f);
         if (p < 0.46f) return  1.0f;
@@ -104,7 +103,7 @@ void GaitController::GaitController::setType(const uint8_t type) {
             swingRatio  = 0.25f;
             cycleMs     = Gait::DEFAULT_CREEP_CYCLE_MS;
             comShiftMm  = Gait::DEFAULT_COM_SHIFT_MM;
-            // Time order along phase 0->1: RB [0..0.25) -> RF [0.25..0.5) -> LB [0.5..0.75) -> LF [0.75..1)
+            // phase 0->1: RB [0..0.25) -> RF [0.25..0.5) -> LB [0.5..0.75) -> LF [0.75..1)
             legPhaseOffsets[Servos::LEG_RB] = 0.00f;
             legPhaseOffsets[Servos::LEG_RF] = 0.75f;
             legPhaseOffsets[Servos::LEG_LB] = 0.50f;
@@ -127,10 +126,8 @@ void GaitController::GaitController::setType(const uint8_t type) {
         pushTransferLatched = false;
         pushHasLatchedStep  = false;
         for (auto &s : legState) s.inSwing = false;
-        if (mode != MotionMode::IDLE && gaitType == Gait::PUSH) {
-            // Re-collect scattered feet sequentially before next 4-leg push
+        if (mode != MotionMode::IDLE && gaitType == Gait::PUSH)
             phase = P_PUSH_END;
-        }
     }
 }
 
@@ -151,15 +148,13 @@ void GaitController::GaitController::setGaitParams(
 void GaitController::GaitController::enterActiveMotion() {
     if (mode == MotionMode::IDLE) {
         if (gaitType == Gait::PUSH) {
-            // Neutral home stance corresponds to midpoint (0.5) of the 4-leg push stroke
             phase               = 0.5f * P_PUSH_END;
             lastPushProgress    = 0.5f;
             pushTransferLatched = false;
             pushHasLatchedStep  = false;
         }
-        else {
+        else
             phase = 0.0f;
-        }
     }
 }
 
@@ -175,17 +170,11 @@ void GaitController::GaitController::setTwist(const float vxMms, const float vzM
         enterActiveMotion();
         mode = MotionMode::TWIST;
     }
-    else if (mode == MotionMode::TWIST || mode == MotionMode::GOTO_DELTA) {
+    else if (mode == MotionMode::TWIST || mode == MotionMode::GOTO_DELTA)
         mode = MotionMode::STOPPING;
-    }
 }
 
-void GaitController::GaitController::setGotoDelta(
-    const float dxMm,
-    const float dzMm,
-    const float dpsiRad,
-    const float maxVMms
-) {
+void GaitController::GaitController::setGotoDelta(const float dxMm, const float dzMm, const float dpsiRad, const float maxVMms) {
     remDxMm     = dxMm;
     remDzMm     = dzMm;
     remDpsiRad  = dpsiRad;
@@ -206,16 +195,12 @@ void GaitController::GaitController::setBodyPose(const BodyPose &pose) {
         applyBodyPoseStatic();
 }
 
-void GaitController::GaitController::setLegVectors(
-    const uint8_t legMask,
-    const DirectLegMode dirMode,
-    const FootPosition vecs[Servos::LEGS]
-) {
+void GaitController::GaitController::setLegVectors(const uint8_t legMask, const DirectLegMode mode, const FootPosition vecs[Servos::LEGS]) {
     directLegMask = legMask & 0x0F;
-    directMode    = dirMode;
+    directMode    = mode;
     for (uint8_t i = 0; i < Servos::LEGS; i++)
         directVectors[i] = vecs[i];
-    mode = MotionMode::DIRECT_LEGS;
+    this->mode = MotionMode::DIRECT_LEGS;
 }
 
 void GaitController::GaitController::stop(const bool immediate) {
@@ -237,9 +222,8 @@ void GaitController::GaitController::stop(const bool immediate) {
         }
         applyBodyPoseStatic();
     }
-    else {
+    else
         mode = MotionMode::STOPPING;
-    }
 }
 
 void GaitController::GaitController::resetToHome() {
@@ -324,14 +308,7 @@ void GaitController::GaitController::updateGotoController() {
     targetTwist = {.vx = vx, .vz = vz, .omega = omega};
 }
 
-void GaitController::GaitController::commandLegWithBodyPose(
-    const uint8_t leg,
-    const float footX,
-    const float footZ,
-    const float comShiftX,
-    const float baseY,
-    const float rExtra
-) const {
+void GaitController::GaitController::commandLegWithBodyPose(const uint8_t leg, const float footX, const float footZ, const float comShiftX, const float baseY, const float rExtra) const {
     const auto &cfg = Chassis::LEGS[leg];
 
     const float cr = cosf(bodyPose.roll);
@@ -373,9 +350,9 @@ float GaitController::GaitController::computeStepLambda(
     const float rawDpsi,
     const float swingSec,
     const float comMargin
-) const {
+) {
     const float maxHalfByReach = clampf(Kinematics::MAX_STEP_RADIUS_MM - 0.71f * comMargin, 10.0f, Kinematics::MAX_STEP_RADIUS_MM);
-    const float maxHalfBySpeed = (0.36f * swingSec * Gait::MAX_SWING_SPEED_MMS) / 1.18f;
+    const float maxHalfBySpeed = 0.36f * swingSec * Gait::MAX_SWING_SPEED_MMS / 1.18f;
     const float limitR         = maxHalfByReach < maxHalfBySpeed ? maxHalfByReach : maxHalfBySpeed;
 
     float maxDistSq = 0.0f;
@@ -418,15 +395,14 @@ void GaitController::GaitController::executePushStep(const float dt) {
     const float baseY    = Kinematics::HOME_Y - bodyPose.dy;
 
     phase += dt / cycleSec;
-    const bool wrapped = (phase >= 1.0f);
+    const bool wrapped = phase >= 1.0f;
     if (wrapped) phase = fmodf(phase, 1.0f);
 
-    const bool stoppingZero = (mode == MotionMode::STOPPING &&
-                               fabsf(currentTwist.vx) < 1.0f &&
-                               fabsf(currentTwist.vz) < 1.0f &&
-                               fabsf(currentTwist.omega) < 0.01f);
+    const bool stoppingZero = mode == MotionMode::STOPPING &&
+            fabsf(currentTwist.vx) < 1.0f &&
+            fabsf(currentTwist.vz) < 1.0f &&
+            fabsf(currentTwist.omega) < 0.01f;
 
-    // Clean stop once all 4 feet completed neutral re-centering and CoM returned to 0
     if (wrapped && stoppingZero && pushTransferLatched &&
         fabsf(pushLatchedDx) < 0.5f && fabsf(pushLatchedDz) < 0.5f && fabsf(pushLatchedDpsi) < 0.005f) {
         stop(true);
@@ -444,13 +420,11 @@ void GaitController::GaitController::executePushStep(const float dt) {
 
         float pushDx = 0.0f, pushDz = 0.0f, pushDpsi = 0.0f;
         if (pushHasLatchedStep) {
-            // Execute the exact stroke for which all 4 feet were just placed in Stage 2
             pushDx   = pushLatchedDx;
             pushDz   = pushLatchedDz;
             pushDpsi = pushLatchedDpsi;
         }
         else if (!stoppingZero) {
-            // Initial half-stroke from neutral home stance
             const float rawDx    = currentTwist.vx    * cycleSec;
             const float rawDz    = currentTwist.vz    * cycleSec;
             const float rawDpsi  = currentTwist.omega * cycleSec;
@@ -486,14 +460,10 @@ void GaitController::GaitController::executePushStep(const float dt) {
         applyStepOdometry(stepDx, stepDz, stepDpsi, cosStep, sinStep);
     }
     else {
-        // ====================================================================
-        // STAGE 2: SEQUENTIAL 1-BY-1 LEG STEPPING (BODY STATIONARY ON 3 LEGS)
-        // ====================================================================
         if (!pushTransferLatched) {
             lastPushProgress = 1.0f;
-            if (stoppingZero) {
+            if (stoppingZero)
                 pushLatchedDx = pushLatchedDz = pushLatchedDpsi = 0.0f;
-            }
             else {
                 const float rawDx    = currentTwist.vx    * cycleSec;
                 const float rawDz    = currentTwist.vz    * cycleSec;
@@ -506,29 +476,32 @@ void GaitController::GaitController::executePushStep(const float dt) {
                 pushLatchedDpsi      = lambda * rawDpsi;
             }
 
-            // Omni-directional stability order: trailing lateral side first, trailing leg per side (accounting for yaw!)
             float rightNeutralX = 0.0f, rightNeutralZ = 0.0f;
             kinematicsGetNeutralFootBody(Servos::LEG_RF, rightNeutralX, rightNeutralZ);
-            pushFirstRight       = (pushLatchedDx <= 0.0f);
-            const bool rearRight = (pushLatchedDz + pushLatchedDpsi * rightNeutralX >= 0.0f);
-            const bool rearLeft  = (pushLatchedDz - pushLatchedDpsi * rightNeutralX >= 0.0f);
-            const uint8_t r0 = rearRight ? Servos::LEG_RB : Servos::LEG_RF;
-            const uint8_t r1 = rearRight ? Servos::LEG_RF : Servos::LEG_RB;
-            const uint8_t l0 = rearLeft  ? Servos::LEG_LB : Servos::LEG_LF;
-            const uint8_t l1 = rearLeft  ? Servos::LEG_LF : Servos::LEG_LB;
+            pushFirstRight       = pushLatchedDx <= 0.0f;
+            const bool rearRight = pushLatchedDz + pushLatchedDpsi * rightNeutralX >= 0.0f,
+                       rearLeft  = pushLatchedDz - pushLatchedDpsi * rightNeutralX >= 0.0f;
+            const uint8_t r0     = rearRight ? Servos::LEG_RB : Servos::LEG_RF,
+                          r1     = rearRight ? Servos::LEG_RF : Servos::LEG_RB,
+                          l0     = rearLeft  ? Servos::LEG_LB : Servos::LEG_LF,
+                          l1     = rearLeft  ? Servos::LEG_LF : Servos::LEG_LB;
             if (pushFirstRight) {
-                pushOrder[0] = r0; pushOrder[1] = r1; pushOrder[2] = l0; pushOrder[3] = l1;
+                pushOrder[0] = r0;
+                pushOrder[1] = r1;
+                pushOrder[2] = l0;
+                pushOrder[3] = l1;
             }
             else {
-                pushOrder[0] = l0; pushOrder[1] = l1; pushOrder[2] = r0; pushOrder[3] = r1;
+                pushOrder[0] = l0;
+                pushOrder[1] = l1;
+                pushOrder[2] = r0;
+                pushOrder[3] = r1;
             }
             pushTransferLatched = true;
             pushHasLatchedStep  = true;
         }
-        else if (stoppingZero && phase < P_SHIFT1_END) {
-            // Still on all 4 feet before first leg lifts: safe to zero targets for immediate cycle park
+        else if (stoppingZero && phase < P_SHIFT1_END)
             pushLatchedDx = pushLatchedDz = pushLatchedDpsi = 0.0f;
-        }
 
         const float shift1 = pushFirstRight ? comShiftMm : -comShiftMm;
         const float shift2 = -shift1;
@@ -536,9 +509,8 @@ void GaitController::GaitController::executePushStep(const float dt) {
         int8_t activeSlot  = -1;
         float uSwing       = 0.0f;
 
-        if (phase < P_SHIFT1_END) {
+        if (phase < P_SHIFT1_END)
             comShiftX = smoothstep01((phase - P_PUSH_END) / (P_SHIFT1_END - P_PUSH_END)) * shift1;
-        }
         else if (phase < P_LEG0_END) {
             comShiftX  = shift1;
             activeSlot = 0;
@@ -549,9 +521,8 @@ void GaitController::GaitController::executePushStep(const float dt) {
             activeSlot = 1;
             uSwing     = (phase - P_LEG0_END) / LEG_SWING_W;
         }
-        else if (phase < P_SHIFT2_END) {
+        else if (phase < P_SHIFT2_END)
             comShiftX = shift1 + smoothstep01((phase - P_LEG1_END) / (P_SHIFT2_END - P_LEG1_END)) * (shift2 - shift1);
-        }
         else if (phase < P_LEG2_END) {
             comShiftX  = shift2;
             activeSlot = 2;
@@ -562,9 +533,8 @@ void GaitController::GaitController::executePushStep(const float dt) {
             activeSlot = 3;
             uSwing     = (phase - P_LEG2_END) / LEG_SWING_W;
         }
-        else {
+        else
             comShiftX = shift2 * (1.0f - smoothstep01((phase - P_LEG3_END) / (1.0f - P_LEG3_END)));
-        }
 
         for (uint8_t leg = 0; leg < Servos::LEGS; leg++) {
             auto &st = legState[leg];
@@ -610,21 +580,22 @@ void GaitController::GaitController::executeContinuousStep(const float dt) {
 
     phase = fmodf(phase + dt / cycleSec, 1.0f);
 
-    const bool stoppingZero = (mode == MotionMode::STOPPING &&
-                               fabsf(currentTwist.vx) < 1.0f &&
-                               fabsf(currentTwist.vz) < 1.0f &&
-                               fabsf(currentTwist.omega) < 0.01f);
+    const bool stoppingZero = mode == MotionMode::STOPPING &&
+                              fabsf(currentTwist.vx) < 1.0f &&
+                              fabsf(currentTwist.vz) < 1.0f &&
+                              fabsf(currentTwist.omega) < 0.01f;
 
     const float rawDx     = currentTwist.vx    * stanceSec;
     const float rawDz     = currentTwist.vz    * stanceSec;
     const float rawDpsi   = currentTwist.omega * stanceSec;
-    const float comMargin = (swingRatio < 0.40f) ? comShiftMm : 0.0f;
+    const float comMargin = swingRatio < 0.40f ? comShiftMm : 0.0f;
     const float lambda    = stoppingZero ? 0.0f : computeStepLambda(rawDx, rawDz, rawDpsi, swingSec, comMargin);
-    workspaceClamped      = (!stoppingZero && lambda < 0.99f);
+    workspaceClamped      = !stoppingZero && lambda < 0.99f;
 
     const float effVx    = currentTwist.vx    * lambda;
     const float effVz    = currentTwist.vz    * lambda;
     const float effOmega = currentTwist.omega * lambda;
+
     const float stepDx   = effVx    * dt;
     const float stepDz   = effVz    * dt;
     const float stepDpsi = effOmega * dt;
@@ -635,9 +606,7 @@ void GaitController::GaitController::executeContinuousStep(const float dt) {
     const float stanceDz   = effVz    * stanceSec;
     const float stanceDpsi = effOmega * stanceSec;
 
-    const float comShiftX = (swingRatio < 0.40f && comShiftMm > 0.1f)
-                                ? (comShiftMm * creep_com_wave(phase))
-                                : 0.0f;
+    const float comShiftX = swingRatio < 0.40f && comShiftMm > 0.1f ? comShiftMm * creep_com_wave(phase) : 0.0f;
 
     bool allNearNeutral = true;
 
@@ -714,7 +683,7 @@ void GaitController::GaitController::executeDirectLegs(const float dt) {
     }
     else {
         const float cycleSec  = static_cast<float>(cycleMs) * 0.001f;
-        const float effSwing  = (gaitType == Gait::PUSH) ? 0.25f : swingRatio;
+        const float effSwing  = gaitType == Gait::PUSH ? 0.25f : swingRatio;
         const float stanceSec = (1.0f - effSwing) * cycleSec;
         phase                 = fmodf(phase + dt / cycleSec, 1.0f);
 
