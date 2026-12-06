@@ -279,9 +279,9 @@ namespace Gait {
         CREEP = 2   // continuous wave crawl (25% swing)
     };
 
-    constexpr uint16_t DEFAULT_CYCLE_MS       = 2000,   // ms default cycle for PUSH
+    constexpr uint16_t DEFAULT_CYCLE_MS       = 1200,   // ms default cycle for PUSH
                        DEFAULT_TROT_CYCLE_MS  = 900,    // ms default cycle for TROT
-                       DEFAULT_CREEP_CYCLE_MS = 2000,   // ms default cycle for CREEP
+                       DEFAULT_CREEP_CYCLE_MS = 1200,   // ms default cycle for CREEP
                        MIN_PUSH_CYCLE_MS      = 1200,   // ms floor for PUSH (4 sequential swings + push)
                        MIN_CREEP_CYCLE_MS     = 1000,   // ms floor for CREEP (swingRatio = 0.25)
                        MIN_TROT_CYCLE_MS      = 450;    // ms floor for TROT (swingRatio = 0.50)
