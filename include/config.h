@@ -1,16 +1,10 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
-#include <pins_arduino.h>
 #include <stdint.h>
 
 
 namespace Pin {
-    constexpr uint8_t IR_LF = A0,
-                      IR_RF = A1,
-                      IR_LB = A2,
-                      IR_RB = A3;
-
     constexpr uint8_t MAX7219_DATA = 11,
                       MAX7219_CLK  = 13,
                       MAX7219_CS   = 10;

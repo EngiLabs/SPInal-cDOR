@@ -2,7 +2,6 @@
 #include "protocol.h"
 #include "servo_driver.h"
 #include "imu_reader.h"
-#include "ir_sensors.h"
 #include "gait_controller.h"
 #include "motion_types.h"
 
@@ -33,18 +32,13 @@ static void write_le_i16(uint8_t *buf, const int16_t val) {
     buf[1] = static_cast<uint8_t>((u >> 8) & 0xFF);
 }
 
-static void write_le_u16(uint8_t *buf, const uint16_t val) {
-    buf[0] = static_cast<uint8_t>(val & 0xFF);
-    buf[1] = static_cast<uint8_t>((val >> 8) & 0xFF);
-}
-
 static void handleCommand(const Frame &frame) {
     switch (frame.commandID) {
         case Protocol::SET_TWIST: {
             if (frame.length < 6) break;
-            const float vxMms     = static_cast<float>(read_le_i16(frame.payload + 0));
-            const float vzMms     = static_cast<float>(read_le_i16(frame.payload + 2));
-            const float omegaRadS = static_cast<float>(read_le_i16(frame.payload + 4)) * 0.001f;
+            const float vxMms     = read_le_i16(frame.payload + 0),
+                        vzMms     = read_le_i16(frame.payload + 2),
+                        omegaRadS = static_cast<float>(read_le_i16(frame.payload + 4)) * 0.001f;
             gaitController.setTwist(vxMms, vzMms, omegaRadS);
             break;
         }
@@ -62,8 +56,8 @@ static void handleCommand(const Frame &frame) {
             }
             const uint8_t  gaitType   = frame.payload[0];
             const uint16_t cycleMs    = read_le_u16(frame.payload + 1);
-            const float    liftMm     = static_cast<float>(frame.payload[3]);
-            const float    comShiftMm = static_cast<float>(frame.payload[4]);
+            const float    liftMm     = frame.payload[3],
+                           comShiftMm = frame.payload[4];
             gaitController.setGaitParams(gaitType, cycleMs, liftMm, comShiftMm);
             break;
         }
@@ -83,10 +77,10 @@ static void handleCommand(const Frame &frame) {
 
         case Protocol::GOTO_DELTA: {
             if (frame.length < 8) break;
-            const float dxMm    = static_cast<float>(read_le_i16(frame.payload + 0));
-            const float dzMm    = static_cast<float>(read_le_i16(frame.payload + 2));
-            const float dpsiRad = static_cast<float>(read_le_i16(frame.payload + 4)) * 0.001f;
-            const float maxVMms = static_cast<float>(read_le_u16(frame.payload + 6));
+            const float dxMm    = read_le_i16(frame.payload + 0),
+                        dzMm    = read_le_i16(frame.payload + 2),
+                        dpsiRad = static_cast<float>(read_le_i16(frame.payload + 4)) * 0.001f,
+                        maxVMms = read_le_u16(frame.payload + 6);
             gaitController.setGotoDelta(dxMm, dzMm, dpsiRad, maxVMms);
             break;
         }
@@ -157,15 +151,13 @@ static void handleCommand(const Frame &frame) {
 
 static void sendTelemetry() {
     ImuData imu{};
-    IrReadings ir{};
     OdometryDelta odom{};
 
     imuRead(imu);
-    irSensorsRead(ir);
     gaitController.popOdometryDelta(odom);
 
-    // 39-byte Little-Endian frame: <6f4H3hB
-    uint8_t payload[39];
+    // 31-byte Little-Endian frame: <6f3hB
+    uint8_t payload[31];
     memcpy(payload + 0,  &imu.accelX, 4);
     memcpy(payload + 4,  &imu.accelY, 4);
     memcpy(payload + 8,  &imu.accelZ, 4);
@@ -173,20 +165,15 @@ static void sendTelemetry() {
     memcpy(payload + 16, &imu.gyroY,  4);
     memcpy(payload + 20, &imu.gyroZ,  4);
 
-    write_le_u16(payload + 24, ir.LF);
-    write_le_u16(payload + 26, ir.RF);
-    write_le_u16(payload + 28, ir.LB);
-    write_le_u16(payload + 30, ir.RB);
-
     const auto dxMm     = static_cast<int16_t>(constrain(lroundf(odom.dx),           -32768L, 32767L));
     const auto dzMm     = static_cast<int16_t>(constrain(lroundf(odom.dz),           -32768L, 32767L));
     const auto dpsiMrad = static_cast<int16_t>(constrain(lroundf(odom.dpsi * 1000.f), -32768L, 32767L));
 
-    write_le_i16(payload + 32, dxMm);
-    write_le_i16(payload + 34, dzMm);
-    write_le_i16(payload + 36, dpsiMrad);
+    write_le_i16(payload + 24, dxMm);
+    write_le_i16(payload + 26, dzMm);
+    write_le_i16(payload + 28, dpsiMrad);
 
-    payload[38] = gaitController.getStatusFlags();
+    payload[30] = gaitController.getStatusFlags();
 
     protocolSend(Protocol::REQUEST_TELEMETRY, payload, sizeof(payload));
 }
@@ -220,7 +207,6 @@ static void sendTelemetry() {
 void setup() {
     protocolInit();
     imuInit();
-    irSensorsInit();
     // ledInit();
 
     servoDriver.begin();
