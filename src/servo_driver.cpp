@@ -27,6 +27,10 @@ void ServoDriver::LegServos::invalidateCache() {
 }
 
 bool ServoDriver::LegServos::writeAngles(const float phiRad, const float alphaRad, const float betaRad) {
+    lastPhiRad   = phiRad;
+    lastAlphaRad = alphaRad;
+    lastBetaRad  = betaRad;
+
     const float phiDeg   = to_servo_deg_float(phiRad,   calibPhi.zero,   calibPhi.dir);
     const float alphaDeg = to_servo_deg_float(alphaRad, calibAlpha.zero, calibAlpha.dir);
     const float betaDeg  = to_servo_deg_float(betaRad,  calibBeta.zero,  calibBeta.dir);
@@ -116,6 +120,16 @@ ServoDriver::LegServos* ServoDriver::Driver::getLeg(const uint8_t legIndex) {
     }
 }
 
+const ServoDriver::LegServos* ServoDriver::Driver::getLeg(const uint8_t legIndex) const {
+    switch (legIndex) {
+        case Servos::LEG_RF: return &RF;
+        case Servos::LEG_LF: return &LF;
+        case Servos::LEG_RB: return &RB;
+        case Servos::LEG_LB: return &LB;
+        default: return nullptr;
+    }
+}
+
 bool ServoDriver::Driver::setLegAngles(const uint8_t legIndex, const LegAngles &angles) {
     LegServos* leg = getLeg(legIndex);
     if (!leg) return false;
@@ -150,6 +164,17 @@ void ServoDriver::Driver::setAllAngles(const float anglesDeg[Servos::COUNT]) {
             .alpha = anglesDeg[leg * 3 + 1] * Kinematics::K_PI / 180.0f,
             .beta  = anglesDeg[leg * 3 + 2] * Kinematics::K_PI / 180.0f
         });
+    }
+}
+
+void ServoDriver::Driver::getAllAnglesDeg(float anglesDeg[Servos::COUNT]) const {
+    constexpr float RAD_TO_DEG_F = 180.0f / Kinematics::K_PI;
+    for (uint8_t leg = 0; leg < Servos::LEGS; leg++) {
+        const LegServos* legServos = getLeg(leg);
+        if (!legServos) continue;
+        anglesDeg[leg * 3 + 0] = legServos->lastPhiRad   * RAD_TO_DEG_F;
+        anglesDeg[leg * 3 + 1] = legServos->lastAlphaRad * RAD_TO_DEG_F;
+        anglesDeg[leg * 3 + 2] = legServos->lastBetaRad  * RAD_TO_DEG_F;
     }
 }
 

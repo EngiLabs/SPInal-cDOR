@@ -19,6 +19,10 @@ namespace ServoDriver {
         int16_t lastAlphaUs = -1;
         int16_t lastBetaUs  = -1;
 
+        float lastPhiRad   = 0.0f;
+        float lastAlphaRad = 0.0f;
+        float lastBetaRad  = 0.0f;
+
         bool writeAngles(float phiRad, float alphaRad, float betaRad);
         void invalidateCache();
         void relax();
@@ -35,6 +39,7 @@ namespace ServoDriver {
         bool setLegPlanar(uint8_t legIndex, float R_total, float y);
 
         void setAllAngles(const float anglesDeg[Servos::COUNT]);
+        void getAllAnglesDeg(float anglesDeg[Servos::COUNT]) const;
 
         void relax(uint8_t legIndex);
         void relaxAll();
@@ -45,6 +50,7 @@ namespace ServoDriver {
         void home();
 
         LegServos* getLeg(uint8_t legIndex);
+        const LegServos* getLeg(uint8_t legIndex) const;
 
         LegServos RF;
         LegServos LF;
