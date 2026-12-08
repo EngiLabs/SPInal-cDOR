@@ -10,10 +10,10 @@ namespace Pin {
                       MAX7219_CS   = 10;
 
     constexpr uint8_t SERVO_RF_ALPHA = 2,
-                      SERVO_RF_PHI   = 8,
+                      SERVO_RF_PHI   = 9,
                       SERVO_RF_BETA  = 11;
     constexpr uint8_t SERVO_LF_ALPHA = 3,
-                      SERVO_LF_PHI   = 9,
+                      SERVO_LF_PHI   = 8,
                       SERVO_LF_BETA  = 10;
     constexpr uint8_t SERVO_RB_ALPHA = 4,
                       SERVO_RB_PHI   = 2,
@@ -46,7 +46,7 @@ namespace Kinematics {
                     Y_MAX               =  -35.0f,       // mm
                     EPS                 =  1e-4f;
 
-    constexpr float HOME_R = 75.0f;  // mm
+    constexpr float HOME_R = 90.0f;  // mm
     constexpr float HOME_Y = -70.0f;  // mm
 }
 
@@ -89,7 +89,7 @@ namespace Servos {
     };
 
     constexpr Calibration CALIB_RB_ALPHA = {
-                              .zero     = 96,
+                              .zero     = 116,
                               .dir      = 1,
                               .minAngle = ALPHA_SERVO_MIN,
                               .maxAngle = ALPHA_SERVO_MAX
@@ -107,13 +107,13 @@ namespace Servos {
                               .maxAngle = PHI_SERVO_MAX
                           };
     constexpr Calibration CALIB_LB_ALPHA = {
-                              .zero     = 96,
+                              .zero     = 77,
                               .dir      = 1,
                               .minAngle = ALPHA_SERVO_MIN,
                               .maxAngle = ALPHA_SERVO_MAX
                           },
                           CALIB_LB_BETA  = {
-                              .zero     = 165,
+                              .zero     = 170,
                               .dir      = -1,
                               .minAngle = BETA_SERVO_MIN,
                               .maxAngle = BETA_SERVO_MAX
@@ -137,19 +137,19 @@ namespace Servos {
                               .maxAngle = BETA_SERVO_MAX
                           },
                           CALIB_LF_PHI   = {
-                              .zero     = 90,
+                              .zero     = 105,
                               .dir      = 1,
                               .minAngle = PHI_SERVO_MIN,
                               .maxAngle = PHI_SERVO_MAX
                           };
     constexpr Calibration CALIB_RF_ALPHA = {
-                              .zero     = 100,
+                              .zero     = 95,
                               .dir      = 1,
                               .minAngle = ALPHA_SERVO_MIN,
                               .maxAngle = ALPHA_SERVO_MAX
                           },
                           CALIB_RF_BETA  = {
-                              .zero     = 158,
+                              .zero     = 150,
                               .dir      = -1,
                               .minAngle = BETA_SERVO_MIN,
                               .maxAngle = BETA_SERVO_MAX
