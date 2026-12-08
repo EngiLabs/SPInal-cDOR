@@ -274,7 +274,7 @@ namespace Gait {
     };
 
     constexpr uint16_t DEFAULT_CYCLE_MS       = 1200,   // ms default cycle for PUSH
-                       DEFAULT_TROT_CYCLE_MS  = 900,    // ms default cycle for TROT
+                       DEFAULT_TROT_CYCLE_MS  = 1000,   // ms default cycle for TROT
                        DEFAULT_CREEP_CYCLE_MS = 1200,   // ms default cycle for CREEP
                        MIN_PUSH_CYCLE_MS      = 1200,   // ms floor for PUSH (4 sequential swings + push)
                        MIN_CREEP_CYCLE_MS     = 1000,   // ms floor for CREEP (swingRatio = 0.25)
