@@ -37,7 +37,8 @@ enum class MotionMode : uint8_t {
     TWIST       = 1,
     GOTO_DELTA  = 2,
     DIRECT_LEGS = 3,
-    STOPPING    = 4
+    STOPPING    = 4,
+    POSE_ANGLES = 5
 };
 
 enum class DirectLegMode : uint8_t {

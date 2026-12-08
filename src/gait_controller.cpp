@@ -203,11 +203,31 @@ void GaitController::GaitController::setLegVectors(const uint8_t legMask, const 
     this->mode = MotionMode::DIRECT_LEGS;
 }
 
+void GaitController::GaitController::setPoseAngles(const float anglesDeg[Servos::COUNT]) {
+    targetTwist         = {.vx = 0.0f, .vz = 0.0f, .omega = 0.0f};
+    currentTwist        = {.vx = 0.0f, .vz = 0.0f, .omega = 0.0f};
+    remDxMm             = remDzMm = remDpsiRad = 0.0f;
+    workspaceClamped    = false;
+    pushTransferLatched = false;
+    pushHasLatchedStep  = false;
+
+    if (mode != MotionMode::POSE_ANGLES) {
+        servoDriver.getAllAnglesDeg(poseCurrentDeg);
+        for (uint8_t i = 0; i < Servos::COUNT; i++)
+            poseVelocityDegS[i] = 0.0f;
+    }
+
+    for (uint8_t i = 0; i < Servos::COUNT; i++)
+        poseTargetDeg[i] = anglesDeg[i];
+
+    mode = MotionMode::POSE_ANGLES;
+}
+
 void GaitController::GaitController::stop(const bool immediate) {
     targetTwist = {.vx = 0.0f, .vz = 0.0f, .omega = 0.0f};
     remDxMm = remDzMm = remDpsiRad = 0.0f;
 
-    if (immediate || mode == MotionMode::DIRECT_LEGS || mode == MotionMode::IDLE) {
+    if (immediate || mode == MotionMode::DIRECT_LEGS || mode == MotionMode::POSE_ANGLES || mode == MotionMode::IDLE) {
         currentTwist        = {.vx = 0.0f, .vz = 0.0f, .omega = 0.0f};
         mode                = MotionMode::IDLE;
         workspaceClamped    = false;
@@ -728,10 +748,64 @@ void GaitController::GaitController::executeDirectLegs(const float dt) {
     }
 }
 
+void GaitController::GaitController::executePoseAngles(const float dt) {
+    bool allSettled = true;
+
+    for (uint8_t i = 0; i < Servos::COUNT; i++) {
+        constexpr float POSE_OMEGA_N     = 20.0f,
+                        POSE_DECAY       = 0.67032005f,
+                        MAX_SLEW_DEGS[3] = {
+            155.0f, // phi
+            450.0f, // alpha
+            280.0f  // beta
+        };
+        const float err = poseCurrentDeg[i] - poseTargetDeg[i];
+        const float v0  = poseVelocityDegS[i];
+        const float c2  = v0 + POSE_OMEGA_N * err;
+
+        float nextDeg = poseTargetDeg[i] + (err + c2 * dt) * POSE_DECAY;
+        float nextVel = (v0 - POSE_OMEGA_N * c2 * dt) * POSE_DECAY;
+
+        const float maxSlew = MAX_SLEW_DEGS[i % 3];
+        const float maxStep = maxSlew * dt;
+        const float delta   = nextDeg - poseCurrentDeg[i];
+        if (delta > maxStep) {
+            nextDeg = poseCurrentDeg[i] + maxStep;
+            nextVel = maxSlew;
+        }
+        else if (delta < -maxStep) {
+            nextDeg = poseCurrentDeg[i] - maxStep;
+            nextVel = -maxSlew;
+        }
+
+        poseCurrentDeg[i]   = nextDeg;
+        poseVelocityDegS[i] = clampf(nextVel, -maxSlew, maxSlew);
+
+        if (fabsf(poseCurrentDeg[i] - poseTargetDeg[i]) > 0.05f || fabsf(poseVelocityDegS[i]) > 0.25f)
+            allSettled = false;
+    }
+
+    if (allSettled) {
+        for (uint8_t i = 0; i < Servos::COUNT; i++) {
+            poseCurrentDeg[i]   = poseTargetDeg[i];
+            poseVelocityDegS[i] = 0.0f;
+        }
+        servoDriver.setAllAngles(poseTargetDeg);
+        mode = MotionMode::IDLE;
+    }
+    else
+        servoDriver.setAllAngles(poseCurrentDeg);
+}
+
 void GaitController::GaitController::tick() {
     if (mode == MotionMode::IDLE) return;
 
     constexpr float dt = static_cast<float>(Timing::SUBOPERATION_TICK) * 0.001f;
+
+    if (mode == MotionMode::POSE_ANGLES) {
+        executePoseAngles(dt);
+        return;
+    }
 
     if (mode == MotionMode::DIRECT_LEGS) {
         executeDirectLegs(dt);

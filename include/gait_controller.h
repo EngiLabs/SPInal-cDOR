@@ -18,6 +18,7 @@ namespace GaitController {
         void setGotoDelta(float dxMm, float dzMm, float dpsiRad, float maxVMms);
         void setBodyPose(const BodyPose &pose);
         void setLegVectors(uint8_t legMask, DirectLegMode mode, const FootPosition vecs[Servos::LEGS]);
+        void setPoseAngles(const float anglesDeg[Servos::COUNT]);
 
         void stop(bool immediate = false);
         void resetToHome();
@@ -38,6 +39,7 @@ namespace GaitController {
         void executePushStep(float dt);
         void executeContinuousStep(float dt);
         void executeDirectLegs(float dt);
+        void executePoseAngles(float dt);
         void applyBodyPoseStatic() const;
         void commandLegWithBodyPose(uint8_t leg, float footX, float footZ, float comShiftX, float baseY, float rExtra) const;
 
@@ -95,6 +97,10 @@ namespace GaitController {
         uint8_t directLegMask = 0;
         DirectLegMode directMode = DirectLegMode::POS_OFFSET;
         FootPosition directVectors[Servos::LEGS]{};
+
+        float poseCurrentDeg[Servos::COUNT]{};
+        float poseVelocityDegS[Servos::COUNT]{};
+        float poseTargetDeg[Servos::COUNT]{};
 
         OdometryDelta odomAccum{
             .dx   = 0.0f,

@@ -106,12 +106,11 @@ static void handleCommand(const Frame &frame) {
 
         case Protocol::SET_POSE_ANGLES: {
             if (frame.length < Servos::COUNT * 2) break;
-            gaitController.stop(true);
             float angles[Servos::COUNT] = {};
             for (uint8_t i = 0; i < Servos::COUNT; i++) {
                 angles[i] = static_cast<float>(read_le_i16(frame.payload + i * 2)) * 0.01f;
             }
-            servoDriver.setAllAngles(angles);
+            gaitController.setPoseAngles(angles);
             break;
         }
 
@@ -158,7 +157,6 @@ static void sendTelemetry() {
     imuRead(imu);
     gaitController.popOdometryDelta(odom);
 
-    // 31-byte Little-Endian frame: <6f3hB
     uint8_t payload[31];
     memcpy(payload + 0,  &imu.accelX, 4);
     memcpy(payload + 4,  &imu.accelY, 4);
