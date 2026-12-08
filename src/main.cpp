@@ -9,6 +9,8 @@
 #include <math.h>
 #include <string.h>
 
+#include <Wire.h>
+
 
 static unsigned long last_suboperation_tick = 0;
 static bool telemetryRequested = false;
@@ -179,7 +181,7 @@ static void sendTelemetry() {
 }
 
 
-/*void setup() {
+/*void setup2() {
     protocolInit();
     // PHI:     [0..180] -> 90 deg (symmetric +-90 deg range)
     constexpr int PHI_RAW_ZERO = 90;
@@ -187,20 +189,19 @@ static void sendTelemetry() {
     constexpr int ALPHA_RAW_ZERO = 96;
     // BETA:    [0..+135] inside [18..168] ->
     //   dir = +1 uses 25 deg (25..160), dir = -1 uses 160 deg (160..25)
-    constexpr int RF_RB_BETA_RAW_ZERO = 160;
-    constexpr int LF_LB_BETA_RAW_ZERO = 160;
+    constexpr int BETA_RAW_ZERO = 160;
     servoDriver.RF_phi.write(PHI_RAW_ZERO);
     servoDriver.LF_phi.write(PHI_RAW_ZERO);
     servoDriver.RB_phi.write(PHI_RAW_ZERO);
     servoDriver.LB_phi.write(PHI_RAW_ZERO);
-    servoDriver.RF_alpha.write(ALPHA_RAW_ZERO);
+    servoDriver.RF_alpha.write(ALPHA_RAW_ZERO+20);
     servoDriver.LF_alpha.write(ALPHA_RAW_ZERO);
     servoDriver.RB_alpha.write(ALPHA_RAW_ZERO);
     servoDriver.LB_alpha.write(ALPHA_RAW_ZERO);
-    servoDriver.RF_beta.write(RF_RB_BETA_RAW_ZERO);
-    servoDriver.RB_beta.write(RF_RB_BETA_RAW_ZERO);
-    servoDriver.LF_beta.write(LF_LB_BETA_RAW_ZERO);
-    servoDriver.LB_beta.write(LF_LB_BETA_RAW_ZERO);
+    servoDriver.RF_beta.write(BETA_RAW_ZERO);
+    servoDriver.RB_beta.write(BETA_RAW_ZERO);
+    servoDriver.LF_beta.write(BETA_RAW_ZERO);
+    servoDriver.LB_beta.write(BETA_RAW_ZERO);
 }*/
 
 
@@ -208,6 +209,10 @@ void setup() {
     protocolInit();
     imuInit();
     // ledInit();
+
+    Wire.begin();
+    Wire.setWireTimeout(25000, true);
+    delay(3000);
 
     servoDriver.begin();
     servoDriver.home();
