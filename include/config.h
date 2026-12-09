@@ -284,8 +284,8 @@ namespace Gait {
                        DEFAULT_COM_SHIFT_MM   = 12.0f,  // mm lateral CoM shift into support triangle
                        MAX_COM_SHIFT_MM       = 20.0f,  // mm max allowed CoM shift
                        PUSH_DUTY_RATIO        = 0.28f,  // fraction of PUSH cycle where all 4 feet propel body
-                       MAX_VX_MMS             = 120.0f, // mm/s
-                       MAX_VZ_MMS             = 120.0f, // mm/s
+                       MAX_VX_MMS             = 200.0f, // mm/s
+                       MAX_VZ_MMS             = 200.0f, // mm/s
                        MAX_OMEGA_RADS         = 1.2f,   // rad/s
                        MAX_SWING_SPEED_MMS    = 205.0f, // mm/s max loaded foot transfer speed in air
                        ACCEL_MMS2             = 300.0f, // velocity smoothing, mm/s^2
