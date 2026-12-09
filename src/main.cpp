@@ -179,10 +179,10 @@ static void sendTelemetry() {
 }
 
 
-/*void setup2() {
+void setup1() {
     protocolInit();
     // PHI:     [0..180] -> 90 deg (symmetric +-90 deg range)
-    constexpr int PHI_RAW_ZERO = 90;
+    /*constexpr int PHI_RAW_ZERO = 90;
     // ALPHA:   [36..156] -> 96 deg (symmetric +-60 deg range)
     constexpr int ALPHA_RAW_ZERO = 96;
     // BETA:    [0..+135] inside [18..168] ->
@@ -199,8 +199,14 @@ static void sendTelemetry() {
     servoDriver.RF_beta.write(BETA_RAW_ZERO);
     servoDriver.RB_beta.write(BETA_RAW_ZERO);
     servoDriver.LF_beta.write(BETA_RAW_ZERO);
-    servoDriver.LB_beta.write(BETA_RAW_ZERO);
-}*/
+    servoDriver.LB_beta.write(BETA_RAW_ZERO);*/
+
+    servoDriver.begin();
+    servoDriver.LF.writeAngles(0, 0, 0);
+    servoDriver.RF.writeAngles(0, 0, 0);
+    servoDriver.LB.writeAngles(0, 0, 0);
+    servoDriver.RB.writeAngles(0, 0, 0);
+}
 
 
 void setup() {

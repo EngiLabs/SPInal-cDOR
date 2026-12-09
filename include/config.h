@@ -9,17 +9,17 @@ namespace Pin {
                       MAX7219_CLK  = 13,
                       MAX7219_CS   = 10;
 
-    constexpr uint8_t SERVO_RF_ALPHA = 2,
+    constexpr uint8_t SERVO_RF_ALPHA = 5,
                       SERVO_RF_PHI   = 9,
                       SERVO_RF_BETA  = 11;
-    constexpr uint8_t SERVO_LF_ALPHA = 3,
+    constexpr uint8_t SERVO_LF_ALPHA = 4,
                       SERVO_LF_PHI   = 8,
                       SERVO_LF_BETA  = 10;
-    constexpr uint8_t SERVO_RB_ALPHA = 4,
+    constexpr uint8_t SERVO_RB_ALPHA = 3,
                       SERVO_RB_PHI   = 2,
                       SERVO_RB_BETA  = 13;
-    constexpr uint8_t SERVO_LB_ALPHA = 5,
-                      SERVO_LB_PHI   = 15,
+    constexpr uint8_t SERVO_LB_ALPHA = 2,
+                      SERVO_LB_PHI   = 5,
                       SERVO_LB_BETA  = 4;
 }
 
@@ -125,7 +125,7 @@ namespace Servos {
                               .maxAngle = PHI_SERVO_MAX
                           };
     constexpr Calibration CALIB_LF_ALPHA = {
-                              .zero     = 96,
+                              .zero     = 97,
                               .dir      = 1,
                               .minAngle = ALPHA_SERVO_MIN,
                               .maxAngle = ALPHA_SERVO_MAX
@@ -143,7 +143,7 @@ namespace Servos {
                               .maxAngle = PHI_SERVO_MAX
                           };
     constexpr Calibration CALIB_RF_ALPHA = {
-                              .zero     = 95,
+                              .zero     = 87,
                               .dir      = 1,
                               .minAngle = ALPHA_SERVO_MIN,
                               .maxAngle = ALPHA_SERVO_MAX
