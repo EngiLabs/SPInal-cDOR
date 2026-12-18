@@ -46,12 +46,12 @@ namespace GaitController {
         ServoDriver::Driver &servoDriver;
 
         MotionMode mode = MotionMode::IDLE;
-        uint8_t gaitType = Gait::PUSH;
-        uint16_t cycleMs = Gait::DEFAULT_CYCLE_MS;
-        float liftHeightMm = Gait::LIFT_HEIGHT;
-        float comShiftMm = Gait::DEFAULT_COM_SHIFT_MM;
-        float swingRatio = 0.15f;
-        float legPhaseOffsets[Servos::LEGS] = {0.75f, 0.25f, 0.0f, 0.5f};
+        uint8_t gaitType = Gait::TROT;
+        uint16_t cycleMs = Gait::DEFAULT_TROT_CYCLE_MS;
+        float liftHeightMm = 32.0f;
+        float comShiftMm = 0.0f;
+        float swingRatio = 0.42f;
+        float legPhaseOffsets[Servos::LEGS] = {0.5f, 0.0f, 0.0f, 0.5f};
 
         float phase = 0.0f;
         bool workspaceClamped = false;

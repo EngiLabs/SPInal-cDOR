@@ -84,7 +84,7 @@ namespace {
 
 
 GaitController::GaitController::GaitController(ServoDriver::Driver &driver) : servoDriver(driver) {
-    setType(Gait::PUSH);
+    setType(Gait::TROT);
     resetToHome();
 }
 
