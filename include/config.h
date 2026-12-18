@@ -119,7 +119,7 @@ namespace Servos {
                               .maxAngle = BETA_SERVO_MAX
                           },
                           CALIB_LB_PHI   = {
-                              .zero     = 90,
+                              .zero     = 110,
                               .dir      = 1,
                               .minAngle = PHI_SERVO_MIN,
                               .maxAngle = PHI_SERVO_MAX
@@ -143,7 +143,7 @@ namespace Servos {
                               .maxAngle = PHI_SERVO_MAX
                           };
     constexpr Calibration CALIB_RF_ALPHA = {
-                              .zero     = 87,
+                              .zero     = 92,
                               .dir      = 1,
                               .minAngle = ALPHA_SERVO_MIN,
                               .maxAngle = ALPHA_SERVO_MAX
